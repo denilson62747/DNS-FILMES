@@ -7,86 +7,21 @@ enum PageInjectionScripts {
             if (window.__dnsVideoAdShieldActive) return;
             window.__dnsVideoAdShieldActive = true;
 
-            // 1. Mock Google IMA SDK cleanly so players skip pre-roll ads without stalling
-            try {
-                if (!window.google) window.google = {};
-                if (!window.google.ima) {
-                    var EmptyAdManager = function() {
-                        var mgrHandlers = {};
-                        this.addEventListener = function(evt, fn) { mgrHandlers[evt] = fn; };
-                        this.removeEventListener = function() {};
-                        this.init = function() {};
-                        this.start = function() {
-                            setTimeout(function() {
-                                if (mgrHandlers['allAdsCompleted']) mgrHandlers['allAdsCompleted']({});
-                                if (mgrHandlers['contentResumeRequested']) mgrHandlers['contentResumeRequested']({});
-                            }, 0);
-                        };
-                        this.resize = function() {};
-                        this.destroy = function() {};
-                        this.setVolume = function() {};
-                        this.getRemainingTime = function() { return 0; };
-                    };
-                    window.google.ima = {
-                        AdDisplayContainer: function() {
-                            this.initialize = function() {};
-                            this.destroy = function() {};
-                        },
-                        AdsLoader: function() {
-                            var handlers = {};
-                            this.addEventListener = function(evt, handler) { handlers[evt] = handler; };
-                            this.removeEventListener = function() {};
-                            this.requestAds = function() {
-                                setTimeout(function() {
-                                    if (handlers['adError']) {
-                                        handlers['adError']({
-                                            getError: function() {
-                                                return { getMessage: function() { return 'Ad blocked'; } };
-                                            }
-                                        });
-                                    }
-                                }, 0);
-                            };
-                            this.contentComplete = function() {};
-                            this.destroy = function() {};
-                        },
-                        AdsManagerLoadedEvent: { Type: { ADS_MANAGER_LOADED: 'adsManagerLoaded' } },
-                        AdsRenderingSettings: function() {},
-                        AdsRequest: function() {},
-                        ViewMode: { NORMAL: 0, FULLSCREEN: 1 },
-                        AdError: { Type: {} },
-                        AdErrorEvent: { Type: { AD_ERROR: 'adError' } },
-                        AdEvent: {
-                            Type: {
-                                ALL_ADS_COMPLETED: 'allAdsCompleted',
-                                CONTENT_PAUSE_REQUESTED: 'contentPauseRequested',
-                                CONTENT_RESUME_REQUESTED: 'contentResumeRequested',
-                                COMPLETE: 'complete',
-                                SKIPPED: 'skipped'
-                            }
-                        },
-                        settings: { setLocale: function() {}, setVpaidMode: function() {}, setDisableCustomPlaybackForIOS10Plus: function() {} },
-                        ImaSdkSettings: { VpaidMode: { DISABLED: 0, ENABLED: 1, INSECURE: 2 } },
-                        AdsManager: EmptyAdManager
-                    };
-                }
-            } catch (e) {}
-
-            // 2. Neutralize window.open inside player iframes & main frame so tapping Play cannot spawn popunder tabs
+            // 1. Neutralize window.open safely across strict-mode scripts without throwing TypeError
             try {
                 var noopOpen = function() { return null; };
                 window.open = noopOpen;
                 Object.defineProperty(window, 'open', {
-                    value: noopOpen,
-                    writable: false,
+                    get: function() { return noopOpen; },
+                    set: function() {},
                     configurable: true
                 });
             } catch (e) {}
 
-            var adDomainPattern = /(imasdk\.googleapis\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|adservice\.google\.com|exoclick\.com|exosrv\.com|realsrv\.com|tsyndicate\.com|magsrv\.com|pemsrv\.com|popads\.net|popcash\.net|adsterra\.com|highperformanceformat\.com|topcreativeformat\.com|profitabledisplaynetwork\.com|effectivegatecpm\.com|propellerads\.com|propellerclick\.com|monetag\.com|acscdn\.com|alwingulla\.com|onclickalgo\.com|clickadu\.com|juicyads\.com|trafficjunky\.net|trafficstars\.com|hilltopads\.net|vidroll\.io|connatix\.com|lkqd\.net|vidoomy\.com|aniview\.com|primis\.tech|springserve\.com|spotxchange\.com|vast\.yandex\.ru|vast\.ad-delivery\.net|adx\.streamwish\.to|videoadex\.com|adtelligent\.com|servebom\.com|theadx\.com|srv\d+\.com|pixelmesh|chillbet)/i;
+            var adDomainPattern = /(imasdk\.googleapis\.com|servetraff\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|adservice\.google\.com|exoclick\.com|exosrv\.com|realsrv\.com|tsyndicate\.com|magsrv\.com|pemsrv\.com|popads\.net|popcash\.net|adsterra\.com|highperformanceformat\.com|topcreativeformat\.com|profitabledisplaynetwork\.com|effectivegatecpm\.com|propellerads\.com|propellerclick\.com|monetag\.com|acscdn\.com|alwingulla\.com|onclickalgo\.com|clickadu\.com|juicyads\.com|trafficjunky\.net|trafficstars\.com|hilltopads\.net|vidroll\.io|connatix\.com|lkqd\.net|vidoomy\.com|aniview\.com|primis\.tech|springserve\.com|spotxchange\.com|vast\.yandex\.ru|vast\.ad-delivery\.net|adx\.streamwish\.to|videoadex\.com|adtelligent\.com|servebom\.com|theadx\.com|srv224\.com|pixelmesh|chillbet)/i;
             var hlsOrSubtitlePattern = /\.(m3u8|ts|m4s|mpd|vtt|srt)($|\?)/i;
             var adEndpointPattern = /(\/vast(\/|\?|$|\.(xml|json))|\/vmap(\/|\?|$|\.(xml|json))|\/vpaid(\/|\?|$|\.(xml|js))|[?&](vast|vmap|vpaid|preroll|midroll|ad_tag|adtag|videoads)=|\/preroll|\/midroll|\/videoads\/|\/popunder|\/popup[-_]?ad|\/adserver|\/adunit|pagead)/i;
-            var trustedPlayerPattern = /(embedder|warezcdn|supervideo|filemoon|streamwish|vidhide|dood|mixdrop|uqload|voe|lulustream|mp4upload|youtube|vimeo|playerflixapi)/i;
+            var trustedPlayerPattern = /(plenoflu|embedder|warezcdn|supervideo|filemoon|streamwish|vidhide|dood|mixdrop|uqload|voe|lulustream|mp4upload|youtube|vimeo|playerflixapi)/i;
 
             function isAdUrl(url) {
                 if (!url || typeof url !== 'string') return false;
@@ -182,11 +117,10 @@ enum PageInjectionScripts {
                             el.type = 'javascript/blocked';
                             el.removeAttribute('src');
                             setTimeout(function() {
-                                if (sSrc.toLowerCase().indexOf('imasdk.googleapis.com') !== -1 && typeof el.onload === 'function') {
-                                    el.onload(new Event('load'));
-                                } else if (typeof el.onerror === 'function') {
+                                if (typeof el.onerror === 'function') {
                                     el.onerror(new Event('error'));
                                 }
+                                el.dispatchEvent(new Event('error'));
                             }, 0);
                         } catch (e) {}
                         return true;
@@ -280,31 +214,29 @@ enum PageInjectionScripts {
                     configurable: true,
                     get: function() { return _jwPlayerImpl; },
                     set: function(fn) {
-                        if (typeof fn !== 'function') {
+                        if (typeof fn !== 'function' || typeof Proxy !== 'function') {
                             _jwPlayerImpl = fn;
                             return;
                         }
-                        var wrappedJw = function() {
-                            var instance = fn.apply(this, arguments);
-                            if (instance && typeof instance.setup === 'function' && !instance.__dnsWrappedSetup) {
-                                var origSetup = instance.setup.bind(instance);
-                                instance.__dnsWrappedSetup = true;
-                                instance.setup = function(cfg) {
-                                    try {
-                                        if (cfg && typeof cfg === 'object') {
-                                            if (cfg.advertising) delete cfg.advertising;
-                                            if (cfg.vast) delete cfg.vast;
-                                        }
-                                    } catch (e) {}
-                                    return origSetup(cfg);
-                                };
+                        _jwPlayerImpl = new Proxy(fn, {
+                            apply: function(target, thisArg, args) {
+                                var instance = Reflect.apply(target, thisArg, args);
+                                if (instance && typeof instance.setup === 'function' && !instance.__dnsWrappedSetup) {
+                                    var origSetup = instance.setup.bind(instance);
+                                    instance.__dnsWrappedSetup = true;
+                                    instance.setup = function(cfg) {
+                                        try {
+                                            if (cfg && typeof cfg === 'object') {
+                                                if (cfg.advertising) delete cfg.advertising;
+                                                if (cfg.vast) delete cfg.vast;
+                                            }
+                                        } catch (e) {}
+                                        return origSetup(cfg);
+                                    };
+                                }
+                                return instance;
                             }
-                            return instance;
-                        };
-                        try {
-                            Object.keys(fn).forEach(function(k) { wrappedJw[k] = fn[k]; });
-                        } catch (e) {}
-                        _jwPlayerImpl = wrappedJw;
+                        });
                     }
                 });
             } catch (e) {}
@@ -407,8 +339,8 @@ enum PageInjectionScripts {
                 }
             }
 
-            var adPattern = /(srv\d+\.com|pixelmesh|chillbet|highperformanceformat|topcreativeformat|monetag|adsterra|exoclick|propeller|popads|popcash|betano|bet365|1xbet|blaze|pixbet|estrelabet|brazino)/i;
-            var trustedPlayerPattern = /(embedder|warezcdn|supervideo|filemoon|streamwish|vidhide|dood|mixdrop|uqload|voe|lulustream|mp4upload|youtube|vimeo|playerflixapi)/i;
+            var adPattern = /(servetraff\.com|srv224\.com|pixelmesh|chillbet|highperformanceformat|topcreativeformat|monetag|adsterra|exoclick|propeller|popads|popcash|betano|bet365|1xbet|blaze|pixbet|estrelabet|brazino)/i;
+            var trustedPlayerPattern = /(plenoflu|embedder|warezcdn|supervideo|filemoon|streamwish|vidhide|dood|mixdrop|uqload|voe|lulustream|mp4upload|youtube|vimeo|playerflixapi)/i;
 
             function cleanSuspiciousNodes() {
                 try {

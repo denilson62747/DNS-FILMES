@@ -53,6 +53,7 @@ enum AdBlockEngine {
         "warezcdn.com",
         "warezcdn.link",
         "playerflixapi.com",
+        "plenoflu.com",
         "embedder.net",
         "embed.warezcdn.com",
         "wolfstream.tv",
@@ -91,6 +92,7 @@ enum AdBlockEngine {
         "vast.yandex.ru",
         "adx.streamwish.to",
         "vast.ad-delivery.net",
+        "servetraff.com",
         "api.vidplus.io",
         "engine.videoadex.com",
         "vidcrunch.com",
@@ -272,12 +274,12 @@ enum AdBlockEngine {
     ]
 
     private static let adPathRegex = try? NSRegularExpression(
-        pattern: "(/ads?/|/adserver|/adunit|/popunder|/popup[-_]?ad|/banners?/|/sponsor|/prebid|pagead|/vast(/|\\?|$|\\.(xml|json))|/vmap(/|\\?|$|\\.(xml|json))|/vpaid(/|\\?|$|\\.(xml|js))|[?&](vast|vmap|vpaid|preroll|midroll|ad_tag|adtag|videoads)=|/preroll|/midroll|/videoads/|imasdk|googlesyndication|doubleclick|popads|popcash|adsterra|propeller|exoclick|exosrv|tsyndicate|magsrv|pemsrv|realsrv|clickadu|monetag|histats\\.com|whos\\.amung\\.us|srv\\d+\\.com|pixelmesh|chillbet)",
+        pattern: "(/ads?/|/adserver|/adunit|/popunder|/popup[-_]?ad|/banners?/|/sponsor|/prebid|pagead|/vast(/|\\?|$|\\.(xml|json))|/vmap(/|\\?|$|\\.(xml|json))|/vpaid(/|\\?|$|\\.(xml|js))|[?&](vast|vmap|vpaid|preroll|midroll|ad_tag|adtag|videoads)=|/preroll|/midroll|/videoads/|imasdk|googlesyndication|doubleclick|popads|popcash|adsterra|propeller|exoclick|exosrv|tsyndicate|magsrv|pemsrv|realsrv|clickadu|monetag|servetraff|histats\\.com|whos\\.amung\\.us|srv224\\.com|pixelmesh|chillbet)",
         options: [.caseInsensitive]
     )
 
     private static let adHostKeywordRegex = try? NSRegularExpression(
-        pattern: "(^|\\.)(ads?|adserv|adserver|adservice|pop|popunder|popup|tracker|tracking|analytics|telemetry|banner|banners|promo|affiliates?|clicktrack|retarget|syndication|srv[0-9]+|chillbet.*|pixelmesh.*|trafficjunky|trafficstars|onclick)\\.",
+        pattern: "(^|\\.)(ads?|adserv|adserver|adservice|popunder|popup|tracker|tracking|analytics|telemetry|banner|banners|affiliates?|clicktrack|retarget|syndication|srv224|servetraff|chillbet.*|pixelmesh.*|trafficjunky|trafficstars|onclick)\\.",
         options: [.caseInsensitive]
     )
 
@@ -400,6 +402,7 @@ enum AdBlockEngine {
         "an.yandex.ru",
         "adx.streamwish.to",
         "vast.ad-delivery.net",
+        "servetraff.com",
         "api.vidplus.io",
         "engine.videoadex.com",
         "vidcrunch.com",

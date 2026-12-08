@@ -113,7 +113,7 @@ struct CinemaWebView: UIViewRepresentable {
         private var isPreparingContentRules = false
         private var pendingLoadURL: URL?
         private var rulePrepTimeoutTask: Task<Void, Never>?
-        private let contentRuleIdentifier = "dns_filme_adblock_rules_v6"
+        private let contentRuleIdentifier = "dns_filme_adblock_rules_v7"
 
         init(viewModel: BrowserViewModel) {
             self.viewModel = viewModel
