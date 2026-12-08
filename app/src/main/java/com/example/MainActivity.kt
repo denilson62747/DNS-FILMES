@@ -24,37 +24,52 @@ class MainActivity : ComponentActivity() {
 
 internal fun ensureWebViewCacheDirs(context: Context): Boolean {
     return runCatching {
+        // Clean up empty or corrupted variations seed files that trigger Chromium variations_seed_loader: Seed missing signature
+        val dataDir = context.applicationInfo.dataDir
+        val webviewDir = File(dataDir, "app_webview")
+        if (webviewDir.exists() && webviewDir.isDirectory) {
+            listOf("variations_seed", "variations_seed_new", "variations_stamp").forEach { fileName ->
+                val seedFile = File(webviewDir, fileName)
+                if (seedFile.exists() && seedFile.length() < 32L) {
+                    seedFile.delete()
+                }
+            }
+        }
+
         val cacheRoot = context.cacheDir ?: return false
         if (cacheRoot.exists() && !cacheRoot.isDirectory) {
             cacheRoot.delete()
         }
         cacheRoot.mkdirs()
+        cacheRoot.setReadable(true, false)
+        cacheRoot.setWritable(true, false)
+        cacheRoot.setExecutable(true, false)
 
-        val subPaths = listOf(
-            "WebView/Default/HTTP Cache/Cache_Data",
-            "WebView/Default/HTTP Cache/Code Cache/js",
-            "WebView/Default/HTTP Cache/Code Cache/wasm",
-        )
-
-        var allAccessible = true
-        for (relPath in subPaths) {
-            var cursor = cacheRoot
-            for (segment in relPath.split('/')) {
-                cursor = File(cursor, segment)
-                if (cursor.exists() && !cursor.isDirectory) {
-                    cursor.delete()
-                }
-                if (!cursor.exists()) {
-                    cursor.mkdirs()
-                }
-                cursor.setReadable(true, true)
-                cursor.setWritable(true, true)
-                cursor.setExecutable(true, true)
-            }
-            if (!cursor.isDirectory || !cursor.canRead() || !cursor.canWrite()) {
-                allAccessible = false
-            }
+        // Clear any corrupted or improperly permissioned Code Cache directory so Chromium recreates it cleanly
+        val webViewDir = File(cacheRoot, "WebView")
+        val codeCacheDir = File(webViewDir, "Default/HTTP Cache/Code Cache")
+        if (codeCacheDir.exists()) {
+            codeCacheDir.deleteRecursively()
         }
-        allAccessible
+
+        val httpCacheDir = File(webViewDir, "Default/HTTP Cache")
+        if (!httpCacheDir.exists()) {
+            httpCacheDir.mkdirs()
+        }
+
+        // Ensure all parent directories have read/write/execute permissions for isolated WebView processes (ownerOnly = false)
+        fixPermissionsRecursive(webViewDir)
+        true
     }.getOrDefault(false)
+}
+
+private fun fixPermissionsRecursive(file: File) {
+    file.setReadable(true, false)
+    file.setWritable(true, false)
+    file.setExecutable(true, false)
+    if (file.isDirectory) {
+        file.listFiles()?.forEach { child ->
+            fixPermissionsRecursive(child)
+        }
+    }
 }
