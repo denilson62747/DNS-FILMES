@@ -128,6 +128,7 @@ struct CinemaWebView: UIViewRepresentable {
         }
 
         func teardown() {
+            viewModel.onFlushPlayback()
             rulePrepTimeoutTask?.cancel()
             rulePrepTimeoutTask = nil
             observations.removeAll()
@@ -500,6 +501,42 @@ struct CinemaWebView: UIViewRepresentable {
                 if let reason = body["reason"] as? String, !reason.isEmpty {
                     viewModel.onPiPLimitationDetected(reason)
                 }
+            case "playbackSample":
+                activeVideoFrame = message.frameInfo
+                let isPlaying = body["isPlaying"] as? Bool ?? false
+                let isBuffering = body["isBuffering"] as? Bool ?? false
+                let isAd = body["isAd"] as? Bool ?? false
+                let hasDRM = body["hasDRM"] as? Bool ?? false
+                let currentTime = body["currentTime"] as? Double ?? 0.0
+                let duration = body["duration"] as? Double ?? 0.0
+                let frameHost = body["frameHost"] as? String
+                if hasDRM {
+                    viewModel.onExternalPlayerDetected(
+                        host: frameHost ?? "DRM",
+                        reason: "Player protegido por DRM (EME); leitura confiável do progresso indisponível."
+                    )
+                } else {
+                    viewModel.onPlaybackSample(
+                        isPlaying: isPlaying,
+                        isBuffering: isBuffering,
+                        isAd: isAd,
+                        currentTimeSeconds: currentTime,
+                        durationSeconds: duration
+                    )
+                }
+            case "playbackEnded":
+                let currentTime = body["currentTime"] as? Double ?? 0.0
+                let duration = body["duration"] as? Double ?? 0.0
+                viewModel.onPlaybackEnded(currentTimeSeconds: currentTime, durationSeconds: duration)
+            case "serverSelected":
+                if let label = body["serverLabel"] as? String, !label.isEmpty {
+                    viewModel.onServerChanged(label)
+                }
+            case "externalPlayerProbe":
+                let host = body["host"] as? String
+                viewModel.onExternalPlayerProbe(host: host)
+            case "playbackFlush":
+                viewModel.onFlushPlayback()
             default:
                 break
             }

@@ -426,40 +426,262 @@ object PageInjectionScripts {
 
             optimizeEmbeds();
             window.addEventListener('resize', optimizeEmbeds);
+        })();
+    """.trimIndent()
 
-            if (!window.__dnsWatchTrackerAttached) {
-                window.__dnsWatchTrackerAttached = true;
-                setInterval(function() {
-                    try {
-                        var videos = document.querySelectorAll('video');
-                        var isPlaying = false;
-                        for (var i = 0; i < videos.length; i++) {
-                            if (!videos[i].paused && !videos[i].ended && videos[i].currentTime > 0) {
-                                isPlaying = true;
-                                break;
+    /**
+     * Real HTML5 video playback observer:
+     * - Emits samples strictly from real <video> DOM events (playing, pause, waiting, stalled, timeupdate, ended).
+     * - Filters out ad <video> elements.
+     * - Tracks Canal 1 / Canal 2 server selection clicks without fabricating new content.
+     * - Honestly reports cross-origin <iframe> players where Same-Origin Policy blocks access.
+     */
+    fun buildPlaybackTrackingScript(): String = """
+        (function() {
+            if (window.__dnsRealPlaybackTrackerActive) return;
+            window.__dnsRealPlaybackTrackerActive = true;
+
+            var bridge = window.AndroidWatchBridge;
+            if (!bridge) return;
+
+            var adSrcPattern = /(imasdk\.googleapis\.com|servetraff\.com|doubleclick\.net|googlesyndication\.com|exoclick|popads|adsterra|propeller|\/vast|\/vmap|\/preroll|\/midroll)/i;
+            var bufferingFlag = false;
+            var lastSampleSentAt = 0;
+
+            function isAdVideo(video) {
+                if (!video) return false;
+                try {
+                    var src = (video.currentSrc || video.getAttribute('src') || video.src || '').toLowerCase();
+                    if (src && adSrcPattern.test(src)) return true;
+                    if (video.closest && video.closest('.ima-ad-container, .vjs-ad-playing, .jw-flag-ads, .fluid_ad_playing, [id*="vast-ad"], [class*="vast-ad"]')) {
+                        return true;
+                    }
+                } catch (e) {}
+                return false;
+            }
+
+            function findActiveVideo(doc) {
+                var targetDoc = doc || document;
+                var videos = targetDoc.querySelectorAll('video');
+                for (var i = 0; i < videos.length; i++) {
+                    var v = videos[i];
+                    if (!isAdVideo(v) && !v.paused && !v.ended && v.readyState >= 2) {
+                        return v;
+                    }
+                }
+                for (var j = 0; j < videos.length; j++) {
+                    if (!isAdVideo(videos[j])) return videos[j];
+                }
+                return null;
+            }
+
+            function emitSample(video, force) {
+                if (!video || !bridge || typeof bridge.onPlaybackSample !== 'function') return;
+                var now = Date.now();
+                if (!force && now - lastSampleSentAt < 900) return;
+                lastSampleSentAt = now;
+
+                var isAd = isAdVideo(video);
+                var isPlaying = !isAd && !video.paused && !video.ended && !video.seeking && video.readyState >= 3 && !bufferingFlag;
+                var isBuffering = !isAd && !video.paused && !video.ended && (bufferingFlag || video.seeking || video.readyState < 3);
+                var pos = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+                var dur = (Number.isFinite(video.duration) && video.duration > 0) ? video.duration : 0;
+
+                try {
+                    bridge.onPlaybackSample(
+                        Boolean(isPlaying),
+                        Boolean(isBuffering),
+                        Boolean(isAd),
+                        Number(pos),
+                        Number(dur),
+                        window.location.href || '',
+                        document.title || ''
+                    );
+                } catch (e) {}
+            }
+
+            function bindVideo(video) {
+                if (!video || (video.dataset && video.dataset.dnsTrackBound === '1')) return;
+                if (video.dataset) video.dataset.dnsTrackBound = '1';
+
+                video.addEventListener('playing', function() {
+                    bufferingFlag = false;
+                    emitSample(video, true);
+                });
+                video.addEventListener('play', function() {
+                    emitSample(video, true);
+                });
+                video.addEventListener('pause', function() {
+                    bufferingFlag = false;
+                    emitSample(video, true);
+                });
+                video.addEventListener('waiting', function() {
+                    bufferingFlag = true;
+                    emitSample(video, true);
+                });
+                video.addEventListener('stalled', function() {
+                    bufferingFlag = true;
+                    emitSample(video, true);
+                });
+                video.addEventListener('seeking', function() {
+                    bufferingFlag = true;
+                    emitSample(video, true);
+                });
+                video.addEventListener('seeked', function() {
+                    bufferingFlag = false;
+                    emitSample(video, true);
+                });
+                video.addEventListener('canplay', function() {
+                    bufferingFlag = false;
+                    emitSample(video, true);
+                });
+                video.addEventListener('timeupdate', function() {
+                    if (!video.paused && !video.ended && video.readyState >= 3) {
+                        bufferingFlag = false;
+                    }
+                    emitSample(video, false);
+                });
+                video.addEventListener('ended', function() {
+                    bufferingFlag = false;
+                    if (typeof bridge.onPlaybackEnded === 'function') {
+                        var pos = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+                        var dur = (Number.isFinite(video.duration) && video.duration > 0) ? video.duration : 0;
+                        bridge.onPlaybackEnded(Number(pos), Number(dur));
+                    }
+                });
+            }
+
+            function inspectPlayers() {
+                try {
+                    var videos = document.querySelectorAll('video');
+                    var hasAccessibleVideo = false;
+                    for (var i = 0; i < videos.length; i++) {
+                        if (!isAdVideo(videos[i])) {
+                            hasAccessibleVideo = true;
+                        }
+                        bindVideo(videos[i]);
+                    }
+
+                    // Check player iframes
+                    var iframes = document.querySelectorAll(
+                        '#player-iframe, .playex iframe, .playbox iframe, #playcontainer iframe, .pframe iframe, iframe[src*="plenoflu"], iframe[src*="embed"], iframe[src*="player"], iframe[src*="warez"]'
+                    );
+                    for (var j = 0; j < iframes.length; j++) {
+                        var ifr = iframes[j];
+                        var src = ifr.getAttribute('src') || '';
+                        if (!src || src === 'about:blank') continue;
+                        var sameOriginAccess = false;
+                        try {
+                            var innerDoc = ifr.contentDocument || (ifr.contentWindow && ifr.contentWindow.document);
+                            if (innerDoc) {
+                                sameOriginAccess = true;
+                                var innerVideos = innerDoc.querySelectorAll('video');
+                                for (var k = 0; k < innerVideos.length; k++) {
+                                    hasAccessibleVideo = true;
+                                    bindVideo(innerVideos[k]);
+                                }
+                            }
+                        } catch (secErr) {
+                            sameOriginAccess = false;
+                        }
+
+                        if (!sameOriginAccess && !hasAccessibleVideo && typeof bridge.onExternalPlayerDetected === 'function') {
+                            var host = '';
+                            try {
+                                host = new URL(src, window.location.href).hostname;
+                            } catch (uErr) {
+                                host = src;
+                            }
+                            if (window.__dnsLastExternalPlayerReported !== src) {
+                                window.__dnsLastExternalPlayerReported = src;
+                                bridge.onExternalPlayerDetected(
+                                    host,
+                                    'Player incorporado em iframe de domínio externo (' + host + ') sem acesso autorizado aos eventos HTML5 no Android WebView (Same-Origin Policy). Nenhum tempo simulado foi registrado.'
+                                );
                             }
                         }
-                        var isSeries = window.location.href.includes('/episodio/') || window.location.href.includes('/serie/');
-                        if (isPlaying || document.querySelector('.playex iframe, .playbox iframe, #playcontainer iframe, iframe[src*="embed"]')) {
-                            if (window.AndroidWatchBridge && typeof window.AndroidWatchBridge.recordWatchTime === 'function') {
-                                window.AndroidWatchBridge.recordWatchTime(15, isSeries);
-                            }
+                    }
+                } catch (e) {}
+            }
+
+            // Detect active server switch clicks (Canal 1, Canal 2, etc.)
+            document.addEventListener('click', function(ev) {
+                try {
+                    var target = ev.target;
+                    var btn = target && target.closest
+                        ? target.closest('.btn-canal, #playeroptions li, .dooplay_player_option li, [data-server], [class*="canal"]')
+                        : null;
+                    if (btn && typeof bridge.onServerChanged === 'function') {
+                        var label = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
+                        if (label && label.length <= 40) {
+                            bridge.onServerChanged(label);
                         }
-                    } catch (e) {}
-                }, 15000);
+                    }
+                } catch (e) {}
+            }, true);
+
+            // Detect initially active server badge if present
+            try {
+                var activeServer = document.querySelector('.btn-canal.active, #playeroptions li.active, .dooplay_player_option li.active');
+                if (activeServer && typeof bridge.onServerChanged === 'function') {
+                    var initLabel = (activeServer.innerText || activeServer.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (initLabel && initLabel.length <= 40) {
+                        bridge.onServerChanged(initLabel);
+                    }
+                }
+            } catch (e) {}
+
+            // Real periodic heartbeat ONLY while an accessible non-ad HTML5 video is playing
+            setInterval(function() {
+                var active = findActiveVideo(document);
+                if (active && !active.paused && !active.ended) {
+                    emitSample(active, false);
+                }
+            }, 1000);
+
+            function flushNow() {
+                var active = findActiveVideo(document);
+                if (active) {
+                    emitSample(active, true);
+                }
+                if (typeof bridge.onFlushRequested === 'function') {
+                    bridge.onFlushRequested();
+                }
+            }
+
+            document.addEventListener('visibilitychange', function() {
+                if (document.hidden) {
+                    flushNow();
+                }
+            });
+            window.addEventListener('pagehide', flushNow);
+            window.addEventListener('beforeunload', flushNow);
+
+            inspectPlayers();
+            if (typeof MutationObserver !== 'undefined') {
+                var obs = new MutationObserver(function() {
+                    inspectPlayers();
+                });
+                obs.observe(document.documentElement || document.body, {
+                    childList: true,
+                    subtree: true,
+                    attributes: true,
+                    attributeFilter: ['src']
+                });
             }
         })();
     """.trimIndent()
 
     /**
      * Replaces visible site branding in the DOM and title:
-     * - Pobreflix / PobreFlix TV -> DNS FILME
-     * - POBREPLAY / Pobre Play -> DNS PLAY
+     * - Pobreflix / PobreFlix TV / DNS FILME -> DENFLIX
+     * - "Assistir Filmes Online e Séries Grátis HD" -> "O seu cinema, onde você estiver! Filmes, séries e entretenimento na palma da sua mão"
      * - Discord links & mentions -> @denilson_13sp (Instagram)
      */
     fun buildBrandingScript(): String = """
         (function() {
             var INSTA_URL = 'https://www.instagram.com/denilson_13sp/';
+            var TAGLINE_NEW = 'O seu cinema, onde você estiver! Filmes, séries e entretenimento na palma da sua mão';
 
             function createInstagramIcon() {
                 var wrap = document.createElement('span');
@@ -476,15 +698,17 @@ object PageInjectionScripts {
             function replaceBrandText(str) {
                 if (!str) return str;
                 return str
-                    .replace(/pobreflix(\s*tv)?(\.(now|com|tv|biz))?/gi, 'DNS FILME')
-                    .replace(/pobre\s*play/gi, 'DNS FILME')
+                    .replace(/pobreflix(\s*tv)?(\.(now|com|tv|biz))?/gi, 'DENFLIX')
+                    .replace(/pobre\s*play/gi, 'DENFLIX')
+                    .replace(/dns\s*filme/gi, 'DENFLIX')
+                    .replace(/assistir\s+filmes\s+online\s+e\s+s[ée]ries\s+gr[aá]tis(\s+em)?\s+hd/gi, TAGLINE_NEW)
                     .replace(/(https?:\/\/)?(www\.)?(discord\.gg|discord\.com\/invite)\/[^\s<]+/gi, '@denilson_13sp')
                     .replace(/entre\s+no\s+nosso\s+discord/gi, 'Siga no Instagram @denilson_13sp')
                     .replace(/entre\s+no\s+nosso\s+@denilson_13sp/gi, 'Siga no Instagram @denilson_13sp')
                     .replace(/\bdiscord\b/gi, '@denilson_13sp');
             }
 
-            var brandPattern = /pobreflix|pobre\s*play|discord|entre\s+no\s+nosso\s+@denilson_13sp/i;
+            var brandPattern = /pobreflix|pobre\s*play|dns\s*filme|assistir\s+filmes\s+online\s+e\s+s[ée]ries\s+gr[aá]tis|discord|entre\s+no\s+nosso\s+@denilson_13sp/i;
 
             function swapIconElement(iconEl) {
                 if (!iconEl || (iconEl.dataset && iconEl.dataset.dnsInstaIcon)) return;
@@ -635,10 +859,10 @@ object PageInjectionScripts {
                         var alt = (img.getAttribute('alt') || '');
                         var src = (img.getAttribute('src') || '');
                         var combined = alt + ' ' + src;
-                        if (/pobreflix|pobre\s*play|pobreplay/i.test(combined) &&
+                        if (/pobreflix|pobre\s*play|pobreplay|dns\s*filme/i.test(combined) &&
                             (/logo|brand|header|nav|site/i.test(combined) || img.closest('header, nav, .logo, .brand, .navbar'))) {
                             var badge = document.createElement('span');
-                            badge.textContent = 'DNS FILME';
+                            badge.textContent = 'DENFLIX';
                             badge.style.color = '#E50914';
                             badge.style.fontWeight = '800';
                             badge.style.fontSize = '20px';

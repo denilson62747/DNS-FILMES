@@ -20,6 +20,7 @@
 		B10000010000000000000011 /* outfit.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000011 /* outfit.ttf */; };
 		B10000010000000000000012 /* plus_jakarta_sans.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000012 /* plus_jakarta_sans.ttf */; };
 		B10000010000000000000013 /* MediaAudioSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000014 /* MediaAudioSessionManager.swift */; };
+		B10000010000000000000014 /* PlaybackTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000015 /* PlaybackTracker.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -38,6 +39,7 @@
 		F10000010000000000000012 /* plus_jakarta_sans.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = plus_jakarta_sans.ttf; sourceTree = "<group>"; };
 		F10000010000000000000013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F10000010000000000000014 /* MediaAudioSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaAudioSessionManager.swift; sourceTree = "<group>"; };
+		F10000010000000000000015 /* PlaybackTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackTracker.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -88,6 +90,7 @@
 				G10000010000000000000008 /* ViewModel */,
 				G10000010000000000000009 /* UI */,
 				G10000010000000000000012 /* Media */,
+				G10000010000000000000013 /* Tracking */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -141,6 +144,14 @@
 				F10000010000000000000014 /* MediaAudioSessionManager.swift */,
 			);
 			path = Media;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000013 /* Tracking */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000015 /* PlaybackTracker.swift */,
+			);
+			path = Tracking;
 			sourceTree = "<group>";
 		};
 		G10000010000000000000010 /* Resources */ = {
@@ -242,6 +253,7 @@
 				B10000010000000000000008 /* BrowserSheets.swift in Sources */,
 				B10000010000000000000009 /* BrowserScreen.swift in Sources */,
 				B10000010000000000000013 /* MediaAudioSessionManager.swift in Sources */,
+				B10000010000000000000014 /* PlaybackTracker.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

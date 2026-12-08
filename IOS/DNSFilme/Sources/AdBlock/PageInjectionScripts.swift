@@ -717,6 +717,7 @@ enum PageInjectionScripts {
         (function() {
             if (window.self !== window.top) return;
             var INSTA_URL = 'https://www.instagram.com/denilson_13sp/';
+            var TAGLINE_NEW = 'O seu cinema, onde você estiver! Filmes, séries e entretenimento na palma da sua mão';
 
             function createInstagramIcon() {
                 var wrap = document.createElement('span');
@@ -733,15 +734,17 @@ enum PageInjectionScripts {
             function replaceBrandText(str) {
                 if (!str) return str;
                 return str
-                    .replace(/pobreflix(\s*tv)?(\.(now|com|tv|biz))?/gi, 'DNS FILME')
-                    .replace(/pobre\s*play/gi, 'DNS FILME')
+                    .replace(/pobreflix(\s*tv)?(\.(now|com|tv|biz))?/gi, 'DENFLIX')
+                    .replace(/pobre\s*play/gi, 'DENFLIX')
+                    .replace(/dns\s*filme/gi, 'DENFLIX')
+                    .replace(/assistir\s+filmes\s+online\s+e\s+s[ée]ries\s+gr[aá]tis(\s+em)?\s+hd/gi, TAGLINE_NEW)
                     .replace(/(https?:\/\/)?(www\.)?(discord\.gg|discord\.com\/invite)\/[^\s<]+/gi, '@denilson_13sp')
                     .replace(/entre\s+no\s+nosso\s+discord/gi, 'Siga no Instagram @denilson_13sp')
                     .replace(/entre\s+no\s+nosso\s+@denilson_13sp/gi, 'Siga no Instagram @denilson_13sp')
                     .replace(/\bdiscord\b/gi, '@denilson_13sp');
             }
 
-            var brandPattern = /pobreflix|pobre\s*play|discord|entre\s+no\s+nosso\s+@denilson_13sp/i;
+            var brandPattern = /pobreflix|pobre\s*play|dns\s*filme|assistir\s+filmes\s+online\s+e\s+s[ée]ries\s+gr[aá]tis|discord|entre\s+no\s+nosso\s+@denilson_13sp/i;
 
             function swapIconElement(iconEl) {
                 if (!iconEl || (iconEl.dataset && iconEl.dataset.dnsInstaIcon)) return;
@@ -884,10 +887,10 @@ enum PageInjectionScripts {
                         var alt = (img.getAttribute('alt') || '');
                         var src = (img.getAttribute('src') || '');
                         var combined = alt + ' ' + src;
-                        if (/pobreflix|pobre\s*play|pobreplay/i.test(combined) &&
+                        if (/pobreflix|pobre\s*play|pobreplay|dns\s*filme/i.test(combined) &&
                             (/logo|brand|header|nav|site/i.test(combined) || img.closest('header, nav, .logo, .brand, .navbar'))) {
                             var badge = document.createElement('span');
-                            badge.textContent = 'DNS FILME';
+                            badge.textContent = 'DENFLIX';
                             badge.style.color = '#E50914';
                             badge.style.fontWeight = '800';
                             badge.style.fontSize = '20px';
@@ -948,6 +951,20 @@ enum PageInjectionScripts {
                 } catch (e) {}
             }
 
+            var adVideoPattern = /(imasdk\.googleapis\.com|servetraff\.com|doubleclick\.net|googlesyndication\.com|exoclick|popads|adsterra|propeller|\/vast|\/vmap|\/preroll|\/midroll)/i;
+
+            function isAdVideoElement(video) {
+                if (!video) return false;
+                try {
+                    var src = (video.currentSrc || video.getAttribute('src') || video.src || '').toLowerCase();
+                    if (src && adVideoPattern.test(src)) return true;
+                    if (video.closest && video.closest('.ima-ad-container, .vjs-ad-playing, .jw-flag-ads, .fluid_ad_playing, [id*="vast-ad"], [class*="vast-ad"]')) {
+                        return true;
+                    }
+                } catch (e) {}
+                return false;
+            }
+
             function isVideoPiPCompatible(video) {
                 if (!video) return { ok: false, reason: 'Nenhum vídeo HTML5 ativo foi encontrado nesta página.' };
                 if (!PIP_ENABLED) return { ok: false, reason: 'Picture in Picture está desativado nas configurações do aplicativo.' };
@@ -970,6 +987,7 @@ enum PageInjectionScripts {
                 var best = null;
                 for (var i = 0; i < videos.length; i++) {
                     var v = videos[i];
+                    if (isAdVideoElement(v)) continue;
                     if (!v.paused && !v.ended && v.readyState >= 2) {
                         return v;
                     }
@@ -1009,6 +1027,33 @@ enum PageInjectionScripts {
                     var savedTime = 0;
                     var wasPlayingBeforeTransition = false;
                     var lastMode = video.webkitPresentationMode || 'inline';
+                    var isBufferingFlag = false;
+                    var lastTrackSentMs = 0;
+
+                    var emitPlaybackSample = function(force) {
+                        var nowMs = Date.now();
+                        if (!force && nowMs - lastTrackSentMs < 900) return;
+                        lastTrackSentMs = nowMs;
+
+                        var isAd = isAdVideoElement(video);
+                        var hasMediaKeys = Boolean(video.mediaKeys);
+                        var isPlaying = !isAd && !hasMediaKeys && !video.paused && !video.ended && !video.seeking && video.readyState >= 3 && !isBufferingFlag;
+                        var isBuffering = !isAd && !video.paused && !video.ended && (isBufferingFlag || video.seeking || video.readyState < 3);
+                        var pos = Number.isFinite(video.currentTime) ? Number(video.currentTime) : 0;
+                        var dur = (Number.isFinite(video.duration) && video.duration > 0) ? Number(video.duration) : 0;
+
+                        postBridge({
+                            type: 'playbackSample',
+                            isPlaying: Boolean(isPlaying),
+                            isBuffering: Boolean(isBuffering),
+                            isAd: Boolean(isAd),
+                            hasDRM: Boolean(hasMediaKeys),
+                            currentTime: pos,
+                            duration: dur,
+                            isMainFrame: (window.self === window.top),
+                            frameHost: String(window.location.hostname || '')
+                        });
+                    };
 
                     var reportMediaState = function() {
                         var compat = isVideoPiPCompatible(video);
@@ -1027,35 +1072,82 @@ enum PageInjectionScripts {
                         if (video.currentTime > 0.5) {
                             savedTime = video.currentTime;
                         }
+                        if (!video.paused && !video.ended && video.readyState >= 3) {
+                            isBufferingFlag = false;
+                        }
+                        emitPlaybackSample(false);
                     });
 
                     video.addEventListener('play', function() {
                         wasPlayingBeforeTransition = true;
                         reportMediaState();
+                        emitPlaybackSample(true);
                     });
 
-                    video.addEventListener('playing', reportMediaState);
+                    video.addEventListener('playing', function() {
+                        isBufferingFlag = false;
+                        reportMediaState();
+                        emitPlaybackSample(true);
+                    });
 
                     video.addEventListener('pause', function() {
+                        isBufferingFlag = false;
                         reportMediaState();
+                        emitPlaybackSample(true);
+                    });
+
+                    video.addEventListener('waiting', function() {
+                        isBufferingFlag = true;
+                        emitPlaybackSample(true);
+                    });
+
+                    video.addEventListener('stalled', function() {
+                        isBufferingFlag = true;
+                        emitPlaybackSample(true);
+                    });
+
+                    video.addEventListener('seeking', function() {
+                        isBufferingFlag = true;
+                        emitPlaybackSample(true);
+                    });
+
+                    video.addEventListener('seeked', function() {
+                        isBufferingFlag = false;
+                        emitPlaybackSample(true);
+                    });
+
+                    video.addEventListener('canplay', function() {
+                        isBufferingFlag = false;
+                        emitPlaybackSample(true);
+                    });
+
+                    video.addEventListener('ended', function() {
+                        isBufferingFlag = false;
+                        reportMediaState();
+                        var pos = Number.isFinite(video.currentTime) ? Number(video.currentTime) : 0;
+                        var dur = (Number.isFinite(video.duration) && video.duration > 0) ? Number(video.duration) : 0;
+                        postBridge({
+                            type: 'playbackEnded',
+                            currentTime: pos,
+                            duration: dur
+                        });
                     });
 
                     video.addEventListener('loadedmetadata', function() {
                         configureVideoElement(video);
                         reportMediaState();
+                        emitPlaybackSample(true);
                     });
 
                     video.addEventListener('webkitpresentationmodechanged', function() {
                         var mode = video.webkitPresentationMode || 'inline';
                         var timeToPreserve = savedTime > 0.5 ? savedTime : Number(video.currentTime || 0);
 
-                        // Preserve playback position if a site handler attempts to reset time on fullscreen/PiP switch
                         if (timeToPreserve > 1.0 && Math.abs((video.currentTime || 0) - timeToPreserve) > 2.5) {
                             try { video.currentTime = timeToPreserve; } catch (e) {}
                         }
 
                         if (lastMode === 'picture-in-picture' && mode === 'inline' && wasPlayingBeforeTransition && video.paused) {
-                            // Keep continuity when returning from PiP
                             savedTime = Math.max(savedTime, video.currentTime || 0);
                         }
                         lastMode = mode;
@@ -1092,6 +1184,7 @@ enum PageInjectionScripts {
                         });
                     });
 
+                    video.__dnsEmitPlaybackSample = emitPlaybackSample;
                     reportMediaState();
                 } catch (e) {}
             }
@@ -1112,6 +1205,73 @@ enum PageInjectionScripts {
                     }
                     iframe.setAttribute('allowfullscreen', '');
                 }
+
+                // On top frame, notify if an external player iframe exists so ViewModel knows if HTML5 subframes ever respond
+                if (window.self === window.top && videos.length === 0) {
+                    var playerFrame = document.querySelector(
+                        '#player-iframe, .playex iframe, .playbox iframe, #playcontainer iframe, .pframe iframe, iframe[src*="plenoflu"], iframe[src*="embed"], iframe[src*="player"], iframe[src*="warez"]'
+                    );
+                    if (playerFrame) {
+                        var fSrc = playerFrame.getAttribute('src') || '';
+                        if (fSrc && fSrc !== 'about:blank' && window.__dnsLastExternalProbe !== fSrc) {
+                            window.__dnsLastExternalProbe = fSrc;
+                            var host = '';
+                            try { host = new URL(fSrc, window.location.href).hostname; } catch (e) { host = fSrc; }
+                            postBridge({ type: 'externalPlayerProbe', host: host });
+                        }
+                    }
+                }
+            }
+
+            if (window.self === window.top && !window.__dnsServerTrackAttached) {
+                window.__dnsServerTrackAttached = true;
+                document.addEventListener('click', function(ev) {
+                    try {
+                        var target = ev.target;
+                        var btn = target && target.closest
+                            ? target.closest('.btn-canal, #playeroptions li, .dooplay_player_option li, [data-server], [class*="canal"]')
+                            : null;
+                        if (btn) {
+                            var label = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
+                            if (label && label.length <= 40) {
+                                postBridge({ type: 'serverSelected', serverLabel: label });
+                            }
+                        }
+                    } catch (e) {}
+                }, true);
+
+                try {
+                    var activeSrv = document.querySelector('.btn-canal.active, #playeroptions li.active, .dooplay_player_option li.active');
+                    if (activeSrv) {
+                        var initLbl = (activeSrv.innerText || activeSrv.textContent || '').replace(/\s+/g, ' ').trim();
+                        if (initLbl && initLbl.length <= 40) {
+                            postBridge({ type: 'serverSelected', serverLabel: initLbl });
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            if (!window.__dnsHeartbeatInterval) {
+                window.__dnsHeartbeatInterval = setInterval(function() {
+                    var best = findBestVideo();
+                    if (best && !best.paused && !best.ended && typeof best.__dnsEmitPlaybackSample === 'function') {
+                        best.__dnsEmitPlaybackSample(false);
+                    }
+                }, 1000);
+
+                var flushCurrentVideo = function() {
+                    var best = findBestVideo();
+                    if (best && typeof best.__dnsEmitPlaybackSample === 'function') {
+                        best.__dnsEmitPlaybackSample(true);
+                    }
+                    postBridge({ type: 'playbackFlush' });
+                };
+
+                document.addEventListener('visibilitychange', function() {
+                    if (document.hidden) flushCurrentVideo();
+                });
+                window.addEventListener('pagehide', flushCurrentVideo);
+                window.addEventListener('beforeunload', flushCurrentVideo);
             }
 
             function triggerPiPInCurrentFrame() {

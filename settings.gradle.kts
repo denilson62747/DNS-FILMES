@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "DNS FILME"
+rootProject.name = "DENFLIX"
 
 include(":app")

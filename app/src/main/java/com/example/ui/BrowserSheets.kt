@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.rounded.AdUnits
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DesktopWindows
@@ -40,18 +43,21 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -74,15 +80,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.BookmarkItem
+import com.example.tracking.ContentProgress
+import com.example.tracking.ContentType
+import com.example.tracking.PlaybackObservability
+import com.example.tracking.WatchSession
 import com.example.ui.theme.CinemaObsidian
 import com.example.ui.theme.CinemaSurface
 import com.example.ui.theme.CinemaSurfaceElevated
@@ -95,6 +108,9 @@ import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.ShieldEmerald
 import com.example.ui.theme.ShieldGold
 import com.example.ui.theme.TextSecondary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -385,6 +401,7 @@ private fun CategoryPill(
 fun NetflixProfileSheet(
     uiState: BrowserUiState,
     onDismiss: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenInstagram: () -> Unit,
     onToggleAdBlock: (Boolean) -> Unit,
     onToggleStrictRedirect: (Boolean) -> Unit,
@@ -421,20 +438,15 @@ fun NetflixProfileSheet(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(CrimsonPrimary, CrimsonContainer),
-                            ),
-                        )
-                        .border(2.dp, CrimsonPrimary, RoundedCornerShape(14.dp)),
+                        .background(CinemaObsidian)
+                        .border(1.5.dp, CrimsonPrimary, RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = "DNS",
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        color = Color.White,
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_denflix_logo),
+                        contentDescription = stringResource(R.string.app_name),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
 
@@ -512,6 +524,46 @@ fun NetflixProfileSheet(
                         text = stringResource(R.string.instagram_handle),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                )
+            }
+
+            // Real Watch History & Stats Card
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CinemaSurfaceElevated)
+                    .border(1.dp, DividerSubtle, RoundedCornerShape(14.dp))
+                    .clickable(onClick = onOpenHistory)
+                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                    .testTag("profile_open_history_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.History,
+                    contentDescription = null,
+                    tint = CrimsonPrimary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.history_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "${uiState.activeUserDisplayName} • ${uiState.moviesWatched} filmes • ${uiState.seriesWatched} séries • ${formatCompactDuration(uiState.totalWatchedSeconds)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Icon(
@@ -666,6 +718,7 @@ fun ShieldSettingsSheet(
     onReloadOrStop: () -> Unit,
     onToggleBookmark: () -> Unit,
     onOpenBookmarks: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenInstagram: () -> Unit,
     onToggleAdBlock: (Boolean) -> Unit,
     onToggleStrictRedirect: (Boolean) -> Unit,
@@ -868,6 +921,45 @@ fun ShieldSettingsSheet(
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSecondary,
                 )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                )
+            }
+
+            // Real History & Stats row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CinemaSurfaceElevated)
+                    .border(1.dp, DividerSubtle, RoundedCornerShape(14.dp))
+                    .clickable(onClick = onOpenHistory)
+                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                    .testTag("menu_open_history_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.History,
+                    contentDescription = null,
+                    tint = CrimsonPrimary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.history_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = "${uiState.moviesWatched} filmes • ${uiState.seriesWatched} séries • ${formatCompactDuration(uiState.totalWatchedSeconds)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = null,
@@ -1269,5 +1361,543 @@ fun BookmarksSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+}
+
+fun formatCompactDuration(totalSeconds: Long): String {
+    if (totalSeconds <= 0L) return "0h"
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    return when {
+        hours > 0L && minutes > 0L -> "${hours}h ${minutes}m"
+        hours > 0L -> "${hours}h"
+        minutes > 0L -> "${minutes}m"
+        else -> "${totalSeconds}s"
+    }
+}
+
+private fun formatClockSeconds(seconds: Double): String {
+    val total = seconds.toLong().coerceAtLeast(0L)
+    val h = total / 3600L
+    val m = (total % 3600L) / 60L
+    val s = total % 60L
+    return if (h > 0L) {
+        String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+    } else {
+        String.format(Locale.US, "%02d:%02d", m, s)
+    }
+}
+
+private fun formatTimestamp(millis: Long): String {
+    if (millis <= 0L) return ""
+    return SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(millis))
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlaybackHistorySheet(
+    uiState: BrowserUiState,
+    onDismiss: () -> Unit,
+    onSwitchProfile: (String) -> Unit,
+    onCreateProfile: (String) -> Unit,
+    onClearHistory: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var newProfileName by remember { mutableStateOf("") }
+    val progressList = remember(uiState.playbackState) {
+        uiState.playbackState.progressByContent.values.sortedByDescending { it.lastUpdatedAtMillis }
+    }
+    val sessionsList = uiState.playbackState.sessions
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CinemaSurface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 600.dp)
+                .align(Alignment.CenterHorizontally)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(CrimsonPrimary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.history_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.action_stop),
+                        tint = TextSecondary,
+                    )
+                }
+            }
+
+            // Real Counters Summary (strictly 0 when empty)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatCard(
+                    value = uiState.moviesWatched.toString(),
+                    label = "Filmes completos",
+                    accent = Color.White,
+                    modifier = Modifier.weight(1f),
+                )
+                StatCard(
+                    value = uiState.seriesWatched.toString(),
+                    label = "Séries completas",
+                    accent = Color.White,
+                    modifier = Modifier.weight(1f),
+                )
+                StatCard(
+                    value = formatCompactDuration(uiState.totalWatchedSeconds),
+                    label = "Tempo real",
+                    accent = CrimsonPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            // Live Player Observability Status
+            val live = uiState.livePlayback
+            if (live.contentId != null || live.observability != PlaybackObservability.NONE) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(CinemaSurfaceElevated)
+                        .border(1.dp, DividerSubtle, RoundedCornerShape(14.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.history_live_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextSecondary,
+                    )
+                    if (!live.title.isNullOrBlank()) {
+                        Text(
+                            text = live.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val statusText = when {
+                        live.observability == PlaybackObservability.EXTERNAL_RESTRICTED ->
+                            "Player externo restrito (sem leitura HTML5)"
+                        live.isPlaying ->
+                            "Reproduzindo ao vivo (${formatClockSeconds(live.currentTimeSeconds)} / ${if (live.durationSeconds > 0) formatClockSeconds(live.durationSeconds) else "--:--"})"
+                        live.isBuffering ->
+                            "Buffering (tempo não contabilizado)"
+                        else ->
+                            "Pausado / Aguardando reprodução"
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when {
+                            live.observability == PlaybackObservability.EXTERNAL_RESTRICTED -> ShieldGold
+                            live.isPlaying -> ShieldEmerald
+                            else -> TextSecondary
+                        },
+                    )
+                    if (!live.serverLabel.isNullOrBlank()) {
+                        Text(
+                            text = "Servidor: ${live.serverLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                        )
+                    }
+                    if (!live.limitationReason.isNullOrBlank()) {
+                        Text(
+                            text = live.limitationReason,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ShieldGold,
+                        )
+                    }
+                }
+            }
+
+            // Per-User Profile Selector + Creation
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CinemaSurfaceElevated)
+                    .border(1.dp, DividerSubtle, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.history_profiles_section),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextSecondary,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    uiState.profiles.forEach { profile ->
+                        val selected = profile.userId == uiState.activeUserId
+                        Surface(
+                            onClick = { onSwitchProfile(profile.userId) },
+                            color = if (selected) CrimsonPrimary else CinemaObsidian,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .border(
+                                    1.dp,
+                                    if (selected) CrimsonPrimary else DividerSubtle,
+                                    CircleShape,
+                                )
+                                .testTag("profile_chip_${profile.userId}"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Person,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = profile.displayName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextField(
+                        value = newProfileName,
+                        onValueChange = { newProfileName = it },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.history_create_profile_placeholder),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary.copy(alpha = 0.7f),
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = CinemaObsidian,
+                            unfocusedContainerColor = CinemaObsidian,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("create_profile_input"),
+                    )
+                    Button(
+                        onClick = {
+                            if (newProfileName.isNotBlank()) {
+                                onCreateProfile(newProfileName)
+                                newProfileName = ""
+                            }
+                        },
+                        enabled = newProfileName.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("create_profile_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.history_create_profile_cta),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.history_sync_local_only),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
+            }
+
+            // Empty vs Real History Content
+            if (progressList.isEmpty() && sessionsList.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(CinemaSurfaceElevated)
+                        .border(1.dp, DividerSubtle, RoundedCornerShape(16.dp))
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.history_empty),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    Text(
+                        text = stringResource(R.string.history_empty_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                if (progressList.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.history_progress_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextSecondary,
+                    )
+                    progressList.forEach { item ->
+                        ContentProgressRow(item = item)
+                    }
+                }
+
+                if (sessionsList.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.history_sessions_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextSecondary,
+                    )
+                    sessionsList.take(20).forEach { session ->
+                        WatchSessionRow(session = session)
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onClearHistory,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("clear_playback_history_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.history_clear_button),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun ContentProgressRow(item: ContentProgress) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(CinemaSurfaceElevated)
+            .border(1.dp, DividerSubtle, RoundedCornerShape(14.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = if (item.type == ContentType.EPISODE) {
+                    Icons.Rounded.Tv
+                } else {
+                    Icons.Rounded.Movie
+                },
+                contentDescription = null,
+                tint = CrimsonPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (item.type == ContentType.EPISODE && item.seasonNumber != null && item.episodeNumber != null) {
+                    Text(
+                        text = "${item.seriesTitle ?: "Série"} • Temporada ${item.seasonNumber} Episódio ${item.episodeNumber}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (item.isCompleted) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = "Completo",
+                    tint = ShieldEmerald,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        val pct = (item.completionRatio * 100.0).toInt()
+        if (item.durationSeconds > 0.0) {
+            LinearProgressIndicator(
+                progress = { item.completionRatio.toFloat() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape),
+                color = if (item.isCompleted) ShieldEmerald else CrimsonPrimary,
+                trackColor = CinemaObsidian,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            val durLabel = if (item.durationSeconds > 0.0) {
+                " / ${formatCompactDuration(item.durationSeconds.toLong())} ($pct%)"
+            } else {
+                " (duração desconhecida)"
+            }
+            Text(
+                text = "Assistido: ${formatCompactDuration(item.watchedSeconds)}$durLabel",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (item.isCompleted) ShieldEmerald else TextSecondary,
+            )
+            if (!item.lastServer.isNullOrBlank()) {
+                Text(
+                    text = item.lastServer,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatchSessionRow(session: WatchSession) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(CinemaSurfaceElevated)
+            .border(1.dp, DividerSubtle, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = session.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = formatTimestamp(session.startedAtMillis),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+            )
+        }
+        val details = buildString {
+            append("Reprodução: ${formatCompactDuration(session.playbackSeconds)}")
+            if (session.pausedSeconds > 0L) {
+                append(" • Pausa: ${formatCompactDuration(session.pausedSeconds)}")
+            }
+            if (session.bufferingSeconds > 0L) {
+                append(" • Buffer: ${formatCompactDuration(session.bufferingSeconds)}")
+            }
+            if (!session.serverLabel.isNullOrBlank()) {
+                append(" • ${session.serverLabel}")
+            }
+        }
+        Text(
+            text = details,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+        )
     }
 }

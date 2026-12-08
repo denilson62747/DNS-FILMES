@@ -1,6 +1,6 @@
 {
-  "name": "DNS FILME",
-  "description": "Aplicativo móvel otimizado e sem anúncios para navegar e assistir no DNS FILME.",
+  "name": "DENFLIX",
+  "description": "O seu cinema, onde você estiver! Filmes, séries e entretenimento na palma da sua mão.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

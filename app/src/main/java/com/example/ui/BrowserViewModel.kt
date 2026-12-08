@@ -6,6 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.adblock.AdBlockEngine
 import com.example.data.BookmarkItem
 import com.example.data.UserPreferencesRepository
+import com.example.tracking.LivePlaybackStatus
+import com.example.tracking.RealPlaybackTracker
+import com.example.tracking.UserPlaybackState
+import com.example.tracking.UserProfileRecord
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -29,6 +34,7 @@ enum class ActiveSheet {
     BOOKMARKS,
     SEARCH,
     PROFILE,
+    HISTORY,
 }
 
 sealed interface WebViewCommand {
@@ -42,7 +48,7 @@ sealed interface WebViewCommand {
 
 data class BrowserUiState(
     val currentUrl: String = AdBlockEngine.HOME_URL,
-    val pageTitle: String = "DNS FILME",
+    val pageTitle: String = "DENFLIX",
     val isLoading: Boolean = true,
     val progress: Int = 0,
     val canGoBack: Boolean = false,
@@ -58,9 +64,21 @@ data class BrowserUiState(
     val focusModeEnabled: Boolean = false,
     val bookmarks: List<BookmarkItem> = emptyList(),
     val searchHistory: List<String> = emptyList(),
-    val moviesWatched: Int = 24,
-    val seriesWatched: Int = 8,
-    val hoursWatched: Int = 142,
+    val moviesWatched: Int = 0,
+    val seriesWatched: Int = 0,
+    val episodesCompleted: Int = 0,
+    val hoursWatched: Int = 0,
+    val totalWatchedSeconds: Long = 0L,
+    val profiles: List<UserProfileRecord> = listOf(
+        UserProfileRecord(
+            userId = UserPlaybackState.DEFAULT_USER_ID,
+            displayName = UserPlaybackState.DEFAULT_USER_NAME,
+            createdAtMillis = 0L,
+        ),
+    ),
+    val activeUserId: String = UserPlaybackState.DEFAULT_USER_ID,
+    val playbackState: UserPlaybackState = UserPlaybackState(),
+    val livePlayback: LivePlaybackStatus = LivePlaybackStatus(),
     val selectedTab: BottomTab = BottomTab.HOME,
     val activeSheet: ActiveSheet = ActiveSheet.NONE,
     val statusNotice: String? = null,
@@ -68,11 +86,24 @@ data class BrowserUiState(
 ) {
     val isBookmarked: Boolean
         get() = bookmarks.any { it.url == currentUrl }
+
+    val activeUserDisplayName: String
+        get() = profiles.firstOrNull { it.userId == activeUserId }?.displayName
+            ?: UserPlaybackState.DEFAULT_USER_NAME
 }
 
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = UserPreferencesRepository(application.applicationContext)
+
+    private val playbackTracker = RealPlaybackTracker(
+        initialState = UserPlaybackState(),
+        onStatePersisted = { persisted ->
+            viewModelScope.launch(NonCancellable) {
+                repository.savePlaybackState(persisted)
+            }
+        },
+    )
 
     private val _uiState = MutableStateFlow(BrowserUiState())
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
@@ -82,6 +113,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private var wasBackgrounded = false
     private var suppressNextForegroundPrompt = false
+    private var loadedUserIdFromDisk: String? = null
 
     fun dismissInstagramPrompt() {
         _uiState.update { it.copy(showInstagramPrompt = false) }
@@ -94,6 +126,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun onAppBackgrounded() {
         wasBackgrounded = true
+        playbackTracker.flushActivePlayback(persistNow = true)
+        syncTrackerToUiState()
     }
 
     fun onAppForegrounded() {
@@ -106,10 +140,22 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(showInstagramPrompt = true) }
     }
 
+    override fun onCleared() {
+        playbackTracker.flushActivePlayback(persistNow = true)
+        super.onCleared()
+    }
+
     init {
         viewModelScope.launch {
             repository.preferencesFlow.collect { prefs ->
+                val activeChanged = loadedUserIdFromDisk != prefs.activeUserId
+                if (activeChanged) {
+                    val savedPlayback = repository.loadPlaybackState(prefs.activeUserId)
+                    loadedUserIdFromDisk = prefs.activeUserId
+                    playbackTracker.loadUserState(savedPlayback)
+                }
                 _uiState.update { state ->
+                    val st = playbackTracker.state
                     state.copy(
                         adBlockEnabled = prefs.adBlockEnabled,
                         strictRedirectBlock = prefs.strictRedirectBlock,
@@ -118,16 +164,114 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         totalBlockedCount = prefs.totalBlockedCount,
                         bookmarks = prefs.bookmarks,
                         searchHistory = prefs.searchHistory,
-                        moviesWatched = prefs.moviesWatched,
-                        seriesWatched = prefs.seriesWatched,
-                        hoursWatched = prefs.hoursWatched,
+                        profiles = prefs.profiles,
+                        activeUserId = prefs.activeUserId,
+                        playbackState = st,
+                        livePlayback = playbackTracker.liveStatus,
+                        moviesWatched = st.moviesCompletedCount,
+                        seriesWatched = st.seriesCompletedCount,
+                        episodesCompleted = st.episodesCompletedCount,
+                        hoursWatched = st.hoursWatched,
+                        totalWatchedSeconds = st.totalWatchedSeconds,
                     )
                 }
             }
         }
     }
 
+    // MARK: - Real Playback Tracking Callbacks
+
+    fun onPlaybackSample(
+        isPlaying: Boolean,
+        isBuffering: Boolean,
+        isAd: Boolean,
+        currentTimeSeconds: Double,
+        durationSeconds: Double,
+        pageUrl: String?,
+        pageTitle: String?,
+    ) {
+        val effectiveUrl = pageUrl?.takeIf { it.isNotBlank() } ?: _uiState.value.currentUrl
+        val effectiveTitle = pageTitle?.takeIf { it.isNotBlank() } ?: _uiState.value.pageTitle
+        playbackTracker.onHtml5PlaybackSample(
+            isPlaying = isPlaying,
+            isBuffering = isBuffering,
+            isAd = isAd,
+            currentTimeSeconds = currentTimeSeconds,
+            durationSeconds = durationSeconds,
+            pageUrl = effectiveUrl,
+            pageTitle = effectiveTitle,
+        )
+        syncTrackerToUiState()
+    }
+
+    fun onPlaybackEnded(currentTimeSeconds: Double, durationSeconds: Double) {
+        playbackTracker.onPlaybackEnded(
+            currentTimeSeconds = currentTimeSeconds,
+            durationSeconds = durationSeconds,
+        )
+        syncTrackerToUiState()
+    }
+
+    fun onServerChanged(serverLabel: String) {
+        playbackTracker.onServerChanged(serverLabel)
+        syncTrackerToUiState()
+    }
+
+    fun onExternalPlayerDetected(host: String, reason: String) {
+        playbackTracker.onExternalPlayerDetected(externalHost = host, reason = reason)
+        syncTrackerToUiState()
+    }
+
+    fun onFlushPlayback() {
+        playbackTracker.flushActivePlayback(persistNow = true)
+        syncTrackerToUiState()
+    }
+
+    fun switchUserProfile(userId: String) {
+        playbackTracker.flushActivePlayback(persistNow = true)
+        viewModelScope.launch {
+            repository.switchUserProfile(userId)
+        }
+    }
+
+    fun createUserProfile(displayName: String) {
+        playbackTracker.flushActivePlayback(persistNow = true)
+        viewModelScope.launch {
+            repository.createUserProfile(displayName)
+        }
+    }
+
+    fun clearCurrentUserHistory() {
+        val activeId = _uiState.value.activeUserId
+        playbackTracker.clearHistory()
+        syncTrackerToUiState()
+        viewModelScope.launch {
+            repository.clearPlaybackHistory(activeId)
+        }
+        showStatusNotice("Histórico do perfil limpo")
+    }
+
+    private fun syncTrackerToUiState() {
+        val st = playbackTracker.state
+        val live = playbackTracker.liveStatus
+        _uiState.update { state ->
+            state.copy(
+                playbackState = st,
+                livePlayback = live,
+                moviesWatched = st.moviesCompletedCount,
+                seriesWatched = st.seriesCompletedCount,
+                episodesCompleted = st.episodesCompletedCount,
+                hoursWatched = st.hoursWatched,
+                totalWatchedSeconds = st.totalWatchedSeconds,
+            )
+        }
+    }
+
+    // MARK: - WebView Navigation Callbacks
+
     fun onPageStarted(url: String) {
+        playbackTracker.onPageOpened(url = url, title = _uiState.value.pageTitle)
+        syncTrackerToUiState()
         _uiState.update {
             it.copy(
                 currentUrl = url,
@@ -139,6 +283,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onPageFinished(url: String, canGoBack: Boolean, canGoForward: Boolean) {
+        playbackTracker.onPageOpened(url = url, title = _uiState.value.pageTitle)
+        syncTrackerToUiState()
         val detectedTab = when {
             url.contains("/filmes", ignoreCase = true) -> BottomTab.MOVIES
             url.contains("/series", ignoreCase = true) -> BottomTab.SERIES
@@ -170,9 +316,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val raw = title?.trim().orEmpty()
         if (raw.isNotBlank() && !raw.startsWith("http")) {
             val sanitized = raw
-                .replace(Regex("pobreflix(\\s*tv)?(\\.(now|com|tv|biz))?", RegexOption.IGNORE_CASE), "DNS FILME")
-                .replace(Regex("pobre\\s*play", RegexOption.IGNORE_CASE), "DNS FILME")
+                .replace(Regex("pobreflix(\\s*tv)?(\\.(now|com|tv|biz))?", RegexOption.IGNORE_CASE), "DENFLIX")
+                .replace(Regex("pobre\\s*play", RegexOption.IGNORE_CASE), "DENFLIX")
+                .replace(Regex("dns\\s*filme", RegexOption.IGNORE_CASE), "DENFLIX")
+                .replace(
+                    Regex("assistir\\s+filmes\\s+online\\s+e\\s+s[ée]ries\\s+gr[aá]tis(\\s+em)?\\s+hd", RegexOption.IGNORE_CASE),
+                    "O seu cinema, onde você estiver! Filmes, séries e entretenimento na palma da sua mão",
+                )
                 .replace(Regex("\\bdiscord\\b", RegexOption.IGNORE_CASE), "@denilson_13sp")
+            playbackTracker.onPageOpened(url = _uiState.value.currentUrl, title = sanitized)
+            syncTrackerToUiState()
             _uiState.update { it.copy(pageTitle = sanitized) }
         }
     }
@@ -265,12 +418,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun clearSearchHistory() {
         viewModelScope.launch {
             repository.clearSearchHistory()
-        }
-    }
-
-    fun recordWatchTime(seconds: Int, isSeries: Boolean) {
-        viewModelScope.launch {
-            repository.recordWatchProgress(seconds, isSeries)
         }
     }
 

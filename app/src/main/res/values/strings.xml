@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">DNS FILME</string>
+    <string name="app_name">DENFLIX</string>
     <string name="cd_back">Voltar</string>
     <string name="cd_forward">Avançar</string>
     <string name="cd_home">Início</string>
@@ -22,9 +22,9 @@
     <string name="instagram_handle">@denilson_13sp</string>
     <string name="insta_prompt_badge">INSTAGRAM OFICIAL</string>
     <string name="insta_prompt_title">Siga @denilson_13sp no Instagram</string>
-    <string name="insta_prompt_subtitle">Acompanhe novidades, atualizações e lançamentos do DNS FILME em primeira mão.</string>
+    <string name="insta_prompt_subtitle">Acompanhe novidades, atualizações e lançamentos do DENFLIX em primeira mão.</string>
     <string name="insta_prompt_cta">Seguir no Instagram</string>
-    <string name="insta_prompt_skip">Entrar no DNS FILME</string>
+    <string name="insta_prompt_skip">Entrar no DENFLIX</string>
     <string name="shield_title">Escudo Anti-Anúncios &amp; Mobile</string>
     <string name="shield_subtitle">Proteção ativa contra pop-ups, banners e redirecionamentos</string>
     <string name="stat_blocked_session">Nesta sessão</string>
@@ -69,9 +69,20 @@
     <string name="cat_animation">Animação</string>
     <string name="cat_scifi">Ficção Científica</string>
     <string name="profile_title">Perfil &amp; Preferências</string>
-    <string name="profile_plan_label">Membro VIP DNS FILME</string>
+    <string name="profile_plan_label">Membro VIP DENFLIX</string>
     <string name="profile_appearance_title">Preferências de reprodução</string>
     <string name="profile_about_title">Sobre o aplicativo</string>
     <string name="profile_version">Versão 2.4.0 (Cinema Red)</string>
-    <string name="profile_creator">Experiência de streaming cinematográfica</string>
+    <string name="profile_creator">O seu cinema, onde você estiver! Filmes, séries e entretenimento na palma da sua mão</string>
+    <string name="history_title">Histórico &amp; Estatísticas Reais</string>
+    <string name="history_empty">Ainda sem histórico</string>
+    <string name="history_empty_desc">Nenhum filme ou episódio com reprodução real confirmada foi registrado neste perfil.</string>
+    <string name="history_sync_local_only">Armazenamento local neste dispositivo. Sincronização entre dispositivos exige backend e autenticação.</string>
+    <string name="history_clear_button">Limpar histórico do perfil</string>
+    <string name="history_live_section">Status do player atual</string>
+    <string name="history_sessions_section">Sessões registradas</string>
+    <string name="history_progress_section">Filmes e episódios</string>
+    <string name="history_profiles_section">Perfil ativo</string>
+    <string name="history_create_profile_placeholder">Nome do novo perfil…</string>
+    <string name="history_create_profile_cta">Criar</string>
 </resources>

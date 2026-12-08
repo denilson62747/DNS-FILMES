@@ -4,6 +4,7 @@ struct ShieldSettingsSheet: View {
     @ObservedObject var viewModel: BrowserViewModel
     let onDismiss: () -> Void
     let onOpenBookmarks: () -> Void
+    let onOpenHistory: () -> Void
 
     var body: some View {
         ZStack {
@@ -154,6 +155,41 @@ struct ShieldSettingsSheet: View {
                             Text("\(viewModel.bookmarks.count)")
                                 .font(CinemaTheme.jakartaFont(size: 13, weight: .semibold))
                                 .foregroundColor(CinemaTheme.textSecondary)
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(CinemaTheme.textSecondary)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 14)
+                        .background(CinemaTheme.surfaceElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(CinemaTheme.dividerSubtle, lineWidth: 1)
+                        )
+                    }
+
+                    // Real Playback History & Profiles Row
+                    Button(action: onOpenHistory) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.system(size: 18))
+                                .foregroundColor(CinemaTheme.crimsonPrimary)
+                                .frame(width: 24)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Histórico & Estatísticas Reais")
+                                    .font(CinemaTheme.outfitFont(size: 14, weight: .semibold))
+                                    .foregroundColor(CinemaTheme.textPrimary)
+
+                                Text("\(viewModel.activeUserDisplayName) • \(viewModel.moviesWatched) filmes • \(viewModel.seriesWatched) séries • \(formatCompactDuration(viewModel.totalWatchedSeconds))")
+                                    .font(CinemaTheme.jakartaFont(size: 11))
+                                    .foregroundColor(CinemaTheme.textSecondary)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer()
 
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 13, weight: .semibold))
@@ -561,5 +597,369 @@ struct BookmarksSheet: View {
             .frame(maxWidth: .infinity)
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+struct PlaybackHistorySheet: View {
+    @ObservedObject var viewModel: BrowserViewModel
+    let onDismiss: () -> Void
+    @State private var newProfileName: String = ""
+
+    private var sortedProgress: [ContentProgress] {
+        viewModel.playbackState.progressByContent.values.sorted {
+            $0.lastUpdatedAtMillis > $1.lastUpdatedAtMillis
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            CinemaTheme.surface
+                .ignoresSafeArea()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    // Header
+                    HStack(spacing: 10) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(CinemaTheme.crimsonPrimary)
+
+                        Text("Histórico & Estatísticas Reais")
+                            .font(CinemaTheme.outfitFont(size: 18, weight: .semibold))
+                            .foregroundColor(CinemaTheme.textPrimary)
+
+                        Spacer()
+
+                        Button(action: onDismiss) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundColor(CinemaTheme.textSecondary)
+                                .frame(width: 34, height: 34)
+                                .background(CinemaTheme.surfaceElevated)
+                                .clipShape(Circle())
+                        }
+                    }
+
+                    // Real Counters Summary (strictly 0 when empty)
+                    HStack(spacing: 8) {
+                        StatCard(
+                            value: "\(viewModel.moviesWatched)",
+                            label: "Filmes completos",
+                            accent: .white
+                        )
+                        StatCard(
+                            value: "\(viewModel.seriesWatched)",
+                            label: "Séries completas",
+                            accent: .white
+                        )
+                        StatCard(
+                            value: formatCompactDuration(viewModel.totalWatchedSeconds),
+                            label: "Tempo real",
+                            accent: CinemaTheme.crimsonPrimary
+                        )
+                    }
+
+                    // Live Player Observability Card
+                    let live = viewModel.livePlayback
+                    if live.contentId != nil || live.observability != .none {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Status do player atual")
+                                .font(CinemaTheme.jakartaFont(size: 11, weight: .semibold))
+                                .foregroundColor(CinemaTheme.textSecondary)
+
+                            if let title = live.title, !title.isEmpty {
+                                Text(title)
+                                    .font(CinemaTheme.outfitFont(size: 14, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                            }
+
+                            Text(liveStatusLabel(live))
+                                .font(CinemaTheme.jakartaFont(size: 12, weight: .medium))
+                                .foregroundColor(liveStatusColor(live))
+
+                            if let srv = live.serverLabel, !srv.isEmpty {
+                                Text("Servidor: \(srv)")
+                                    .font(CinemaTheme.jakartaFont(size: 11))
+                                    .foregroundColor(CinemaTheme.textSecondary)
+                            }
+
+                            if let reason = live.limitationReason, !reason.isEmpty {
+                                Text(reason)
+                                    .font(CinemaTheme.jakartaFont(size: 11))
+                                    .foregroundColor(CinemaTheme.shieldGold)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .background(CinemaTheme.surfaceElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(CinemaTheme.dividerSubtle, lineWidth: 1)
+                        )
+                    }
+
+                    // Per-User Profile Selector & Creation
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Perfil ativo")
+                            .font(CinemaTheme.jakartaFont(size: 11, weight: .semibold))
+                            .foregroundColor(CinemaTheme.textSecondary)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(viewModel.profiles) { profile in
+                                    let isSelected = profile.userId == viewModel.activeUserId
+                                    Button {
+                                        viewModel.switchUserProfile(profile.userId)
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "person.fill")
+                                                .font(.system(size: 11))
+                                            Text(profile.displayName)
+                                                .font(CinemaTheme.jakartaFont(size: 12, weight: .semibold))
+                                        }
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .background(isSelected ? CinemaTheme.crimsonPrimary : CinemaTheme.obsidian)
+                                        .clipShape(Capsule())
+                                        .overlay(
+                                            Capsule().stroke(
+                                                isSelected ? CinemaTheme.crimsonPrimary : CinemaTheme.dividerSubtle,
+                                                lineWidth: 1
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HStack(spacing: 8) {
+                            TextField("Nome do novo perfil…", text: $newProfileName)
+                                .font(CinemaTheme.jakartaFont(size: 13))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 12)
+                                .frame(height: 44)
+                                .background(CinemaTheme.obsidian)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                            Button {
+                                let trimmed = newProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !trimmed.isEmpty else { return }
+                                viewModel.createUserProfile(displayName: trimmed)
+                                newProfileName = ""
+                            } label: {
+                                Text("Criar")
+                                    .font(CinemaTheme.jakartaFont(size: 12, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 16)
+                                    .frame(height: 44)
+                                    .background(CinemaTheme.crimsonPrimary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .disabled(newProfileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 13))
+                                .foregroundColor(CinemaTheme.textSecondary)
+                            Text("Armazenamento local neste dispositivo. Sincronização entre dispositivos exige backend e autenticação.")
+                                .font(CinemaTheme.jakartaFont(size: 11))
+                                .foregroundColor(CinemaTheme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(14)
+                    .background(CinemaTheme.surfaceElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(CinemaTheme.dividerSubtle, lineWidth: 1)
+                    )
+
+                    // Empty vs Real History Items
+                    if sortedProgress.isEmpty && viewModel.playbackState.sessions.isEmpty {
+                        VStack(spacing: 8) {
+                            Text("Ainda sem histórico")
+                                .font(CinemaTheme.outfitFont(size: 15, weight: .bold))
+                                .foregroundColor(.white)
+
+                            Text("Nenhum filme ou episódio com reprodução real confirmada foi registrado neste perfil.")
+                                .font(CinemaTheme.jakartaFont(size: 12))
+                                .foregroundColor(CinemaTheme.textSecondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(24)
+                        .background(CinemaTheme.surfaceElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(CinemaTheme.dividerSubtle, lineWidth: 1)
+                        )
+                    } else {
+                        if !sortedProgress.isEmpty {
+                            Text("Filmes e episódios")
+                                .font(CinemaTheme.jakartaFont(size: 12, weight: .semibold))
+                                .foregroundColor(CinemaTheme.textSecondary)
+
+                            ForEach(sortedProgress) { item in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: item.type == .episode ? "tv" : "film")
+                                            .font(.system(size: 14))
+                                            .foregroundColor(CinemaTheme.crimsonPrimary)
+
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.title)
+                                                .font(CinemaTheme.outfitFont(size: 14, weight: .semibold))
+                                                .foregroundColor(.white)
+                                                .lineLimit(1)
+
+                                            if item.type == .episode,
+                                               let s = item.seasonNumber,
+                                               let e = item.episodeNumber {
+                                                Text("\(item.seriesTitle ?? "Série") • Temporada \(s) Episódio \(e)")
+                                                    .font(CinemaTheme.jakartaFont(size: 11))
+                                                    .foregroundColor(CinemaTheme.textSecondary)
+                                                    .lineLimit(1)
+                                            }
+                                        }
+
+                                        Spacer()
+
+                                        if item.isCompleted {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .foregroundColor(CinemaTheme.shieldEmerald)
+                                        }
+                                    }
+
+                                    let pct = Int(item.completionRatio * 100)
+                                    let durText = item.durationSeconds > 0
+                                        ? " / \(formatCompactDuration(Int64(item.durationSeconds))) (\(pct)%)"
+                                        : " (duração desconhecida)"
+
+                                    HStack {
+                                        Text("Assistido: \(formatCompactDuration(item.watchedSeconds))\(durText)")
+                                            .font(CinemaTheme.jakartaFont(size: 11))
+                                            .foregroundColor(item.isCompleted ? CinemaTheme.shieldEmerald : CinemaTheme.textSecondary)
+                                        Spacer()
+                                        if let srv = item.lastServer, !srv.isEmpty {
+                                            Text(srv)
+                                                .font(CinemaTheme.jakartaFont(size: 11))
+                                                .foregroundColor(CinemaTheme.textSecondary)
+                                        }
+                                    }
+                                }
+                                .padding(14)
+                                .background(CinemaTheme.surfaceElevated)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .stroke(CinemaTheme.dividerSubtle, lineWidth: 1)
+                                )
+                            }
+                        }
+
+                        if !viewModel.playbackState.sessions.isEmpty {
+                            Text("Sessões registradas")
+                                .font(CinemaTheme.jakartaFont(size: 12, weight: .semibold))
+                                .foregroundColor(CinemaTheme.textSecondary)
+
+                            ForEach(viewModel.playbackState.sessions.prefix(20)) { sess in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(sess.title)
+                                        .font(CinemaTheme.outfitFont(size: 13, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .lineLimit(1)
+
+                                    Text(sessionDetailText(sess))
+                                        .font(CinemaTheme.jakartaFont(size: 11))
+                                        .foregroundColor(CinemaTheme.textSecondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                                .background(CinemaTheme.surfaceElevated)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(CinemaTheme.dividerSubtle, lineWidth: 1)
+                                )
+                            }
+                        }
+
+                        Button {
+                            viewModel.clearCurrentUserHistory()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "trash")
+                                Text("Limpar histórico do perfil")
+                            }
+                            .font(CinemaTheme.jakartaFont(size: 13, weight: .semibold))
+                            .foregroundColor(CinemaTheme.textPrimary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 48)
+                            .background(CinemaTheme.surfaceElevated)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(CinemaTheme.dividerSubtle, lineWidth: 1)
+                            )
+                        }
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 18)
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func liveStatusLabel(_ live: LivePlaybackStatus) -> String {
+        switch live.observability {
+        case .externalRestricted:
+            return "Player externo restrito (sem leitura HTML5 confirmada)"
+        case .verifiedHTML5:
+            if live.isPlaying {
+                let durStr = live.durationSeconds > 0 ? formatClockSeconds(live.durationSeconds) : "--:--"
+                return "Reproduzindo ao vivo (\(formatClockSeconds(live.currentTimeSeconds)) / \(durStr))"
+            } else if live.isBuffering {
+                return "Buffering (tempo não contabilizado)"
+            } else {
+                return "Pausado / Aguardando reprodução"
+            }
+        case .none:
+            return "Aguardando reprodução real"
+        }
+    }
+
+    private func liveStatusColor(_ live: LivePlaybackStatus) -> Color {
+        switch live.observability {
+        case .externalRestricted:
+            return CinemaTheme.shieldGold
+        case .verifiedHTML5:
+            return live.isPlaying ? CinemaTheme.shieldEmerald : CinemaTheme.textSecondary
+        case .none:
+            return CinemaTheme.textSecondary
+        }
+    }
+
+    private func sessionDetailText(_ sess: WatchSession) -> String {
+        var parts = ["Reprodução: \(formatCompactDuration(sess.playbackSeconds))"]
+        if sess.pausedSeconds > 0 {
+            parts.append("Pausa: \(formatCompactDuration(sess.pausedSeconds))")
+        }
+        if sess.bufferingSeconds > 0 {
+            parts.append("Buffer: \(formatCompactDuration(sess.bufferingSeconds))")
+        }
+        if let srv = sess.serverLabel, !srv.isEmpty {
+            parts.append(srv)
+        }
+        return parts.joined(separator: " • ")
     }
 }

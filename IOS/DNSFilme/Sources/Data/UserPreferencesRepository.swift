@@ -16,6 +16,8 @@ struct UserPreferences: Equatable {
     var totalBlockedCount: Int = 0
     var bookmarks: [BookmarkItem] = []
     var searchHistory: [String] = []
+    var profiles: [UserProfileRecord] = [UserPreferencesRepository.defaultProfile()]
+    var activeUserId: String = UserPlaybackState.defaultUserId
 }
 
 final class UserPreferencesRepository {
@@ -29,6 +31,22 @@ final class UserPreferencesRepository {
         static let totalBlockedCount = "dns_total_blocked_count"
         static let bookmarksJSON = "dns_bookmarks_json"
         static let searchHistory = "dns_search_history"
+        static let userProfilesJSON = "dns_user_profiles_json"
+        static let activeUserId = "dns_active_user_id"
+
+        static func playbackStateKey(for userId: String) -> String {
+            let safe = userId.lowercased()
+                .replacingOccurrences(of: "[^a-z0-9_-]", with: "_", options: .regularExpression)
+            return "dns_playback_state_\(safe.isEmpty ? UserPlaybackState.defaultUserId : safe)"
+        }
+    }
+
+    static func defaultProfile() -> UserProfileRecord {
+        UserProfileRecord(
+            userId: UserPlaybackState.defaultUserId,
+            displayName: UserPlaybackState.defaultUserName,
+            createdAtMillis: 0
+        )
     }
 
     private let defaults: UserDefaults
@@ -46,6 +64,9 @@ final class UserPreferencesRepository {
         let totalBlocked = defaults.integer(forKey: Keys.totalBlockedCount)
         let bookmarks = decodeBookmarks()
         let searchHistory = defaults.stringArray(forKey: Keys.searchHistory) ?? []
+        let profiles = loadProfiles()
+        let storedActive = defaults.string(forKey: Keys.activeUserId)
+        let activeId = profiles.first(where: { $0.userId == storedActive })?.userId ?? profiles[0].userId
 
         return UserPreferences(
             adBlockEnabled: adBlock,
@@ -55,8 +76,67 @@ final class UserPreferencesRepository {
             pictureInPictureEnabled: pipEnabled,
             totalBlockedCount: totalBlocked,
             bookmarks: bookmarks,
-            searchHistory: searchHistory
+            searchHistory: searchHistory,
+            profiles: profiles,
+            activeUserId: activeId
         )
+    }
+
+    func loadProfiles() -> [UserProfileRecord] {
+        guard let data = defaults.data(forKey: Keys.userProfilesJSON),
+              let decoded = try? JSONDecoder().decode([UserProfileRecord].self, from: data),
+              !decoded.isEmpty else {
+            return [Self.defaultProfile()]
+        }
+        return decoded
+    }
+
+    func switchUserProfile(userId: String) -> String {
+        let profiles = loadProfiles()
+        if profiles.contains(where: { $0.userId == userId }) {
+            defaults.set(userId, forKey: Keys.activeUserId)
+            return userId
+        }
+        return profiles[0].userId
+    }
+
+    func createUserProfile(displayName: String) -> (created: UserProfileRecord, all: [UserProfileRecord]) {
+        let cleanName = String(displayName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(28))
+        let finalName = cleanName.isEmpty ? "Novo Perfil" : cleanName
+        let created = UserProfileRecord(
+            userId: "user_\(String(UUID().uuidString.prefix(8)).lowercased())",
+            displayName: finalName,
+            createdAtMillis: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        var current = loadProfiles()
+        current.append(created)
+        let limited = Array(current.prefix(8))
+        if let data = try? JSONEncoder().encode(limited) {
+            defaults.set(data, forKey: Keys.userProfilesJSON)
+        }
+        defaults.set(created.userId, forKey: Keys.activeUserId)
+        return (created, limited)
+    }
+
+    func loadPlaybackState(userId: String) -> UserPlaybackState {
+        let key = Keys.playbackStateKey(for: userId)
+        guard let data = defaults.data(forKey: key),
+              let decoded = try? JSONDecoder().decode(UserPlaybackState.self, from: data) else {
+            return UserPlaybackState(userId: userId)
+        }
+        return decoded
+    }
+
+    func savePlaybackState(_ state: UserPlaybackState) {
+        let key = Keys.playbackStateKey(for: state.userId)
+        if let data = try? JSONEncoder().encode(state) {
+            defaults.set(data, forKey: key)
+        }
+    }
+
+    func clearPlaybackHistory(userId: String) {
+        let key = Keys.playbackStateKey(for: userId)
+        defaults.removeObject(forKey: key)
     }
 
     func addSearchHistory(_ query: String) {

@@ -195,7 +195,8 @@ fun BrowserScreen(
                     progress = uiState.progress,
                     moviesWatched = uiState.moviesWatched,
                     seriesWatched = uiState.seriesWatched,
-                    hoursWatched = uiState.hoursWatched,
+                    totalWatchedSeconds = uiState.totalWatchedSeconds,
+                    onOpenHistory = { viewModel.openSheet(ActiveSheet.HISTORY) },
                     onOpenShield = { viewModel.openSheet(ActiveSheet.SHIELD) },
                 )
             }
@@ -233,7 +234,11 @@ fun BrowserScreen(
                         fullscreenView = null
                         fullscreenCallback = null
                     },
-                    onRecordWatchTime = viewModel::recordWatchTime,
+                    onPlaybackSample = viewModel::onPlaybackSample,
+                    onPlaybackEnded = viewModel::onPlaybackEnded,
+                    onServerChanged = viewModel::onServerChanged,
+                    onExternalPlayerDetected = viewModel::onExternalPlayerDetected,
+                    onFlushPlayback = viewModel::onFlushPlayback,
                     modifier = Modifier.fillMaxSize(),
                 )
 
@@ -368,6 +373,7 @@ fun BrowserScreen(
             ActiveSheet.PROFILE -> NetflixProfileSheet(
                 uiState = uiState,
                 onDismiss = viewModel::closeSheet,
+                onOpenHistory = { viewModel.openSheet(ActiveSheet.HISTORY) },
                 onOpenInstagram = {
                     openInstagramProfile(
                         context = context,
@@ -392,6 +398,7 @@ fun BrowserScreen(
                     viewModel.toggleBookmark(bookmarkAddedNotice, bookmarkRemovedNotice)
                 },
                 onOpenBookmarks = { viewModel.openSheet(ActiveSheet.BOOKMARKS) },
+                onOpenHistory = { viewModel.openSheet(ActiveSheet.HISTORY) },
                 onOpenInstagram = {
                     openInstagramProfile(
                         context = context,
@@ -411,6 +418,14 @@ fun BrowserScreen(
                 onDismiss = viewModel::closeSheet,
                 onSelectBookmark = { item -> viewModel.openUrl(item.url) },
                 onRemoveBookmark = { item -> viewModel.removeBookmark(item.url) },
+            )
+
+            ActiveSheet.HISTORY -> PlaybackHistorySheet(
+                uiState = uiState,
+                onDismiss = viewModel::closeSheet,
+                onSwitchProfile = viewModel::switchUserProfile,
+                onCreateProfile = viewModel::createUserProfile,
+                onClearHistory = viewModel::clearCurrentUserHistory,
             )
 
             ActiveSheet.NONE -> Unit
@@ -462,9 +477,12 @@ private fun TopNetflixBar(
     progress: Int,
     moviesWatched: Int,
     seriesWatched: Int,
-    hoursWatched: Int,
+    totalWatchedSeconds: Long,
+    onOpenHistory: () -> Unit,
     onOpenShield: () -> Unit,
 ) {
+    val durationLabel = formatCompactDuration(totalWatchedSeconds)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -478,8 +496,9 @@ private fun TopNetflixBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Streaming Stats Card (Replacing DNS FILME)
+            // Real Streaming Stats Card (Replacing DNS FILME) — opens History & Real Tracking sheet
             Surface(
+                onClick = onOpenHistory,
                 color = CinemaSurfaceElevated,
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
@@ -529,7 +548,7 @@ private fun TopNetflixBar(
                     ) {
                         Text(text = "⏱️", fontSize = 11.sp)
                         Text(
-                            text = "${hoursWatched}h",
+                            text = durationLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = CrimsonPrimary,
                             fontWeight = FontWeight.Bold,

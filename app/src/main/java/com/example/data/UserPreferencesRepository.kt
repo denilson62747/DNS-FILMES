@@ -8,10 +8,15 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.tracking.PlaybackJsonCodec
+import com.example.tracking.UserPlaybackState
+import com.example.tracking.UserProfileRecord
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "pobreflix_prefs")
 
@@ -29,9 +34,14 @@ data class UserPreferences(
     val totalBlockedCount: Long = 0L,
     val bookmarks: List<BookmarkItem> = emptyList(),
     val searchHistory: List<String> = emptyList(),
-    val moviesWatched: Int = 24,
-    val seriesWatched: Int = 8,
-    val hoursWatched: Int = 142,
+    val profiles: List<UserProfileRecord> = listOf(defaultUserProfile()),
+    val activeUserId: String = UserPlaybackState.DEFAULT_USER_ID,
+)
+
+private fun defaultUserProfile(): UserProfileRecord = UserProfileRecord(
+    userId = UserPlaybackState.DEFAULT_USER_ID,
+    displayName = UserPlaybackState.DEFAULT_USER_NAME,
+    createdAtMillis = 0L,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -44,13 +54,22 @@ class UserPreferencesRepository(private val context: Context) {
         val TOTAL_BLOCKED_COUNT = longPreferencesKey("total_blocked_count")
         val BOOKMARKS_JSON = stringPreferencesKey("bookmarks_json")
         val SEARCH_HISTORY_JSON = stringPreferencesKey("search_history_json")
-        val MOVIES_WATCHED = androidx.datastore.preferences.core.intPreferencesKey("movies_watched")
-        val SERIES_WATCHED = androidx.datastore.preferences.core.intPreferencesKey("series_watched")
-        val HOURS_WATCHED = androidx.datastore.preferences.core.intPreferencesKey("hours_watched")
-        val ACCUMULATED_SECONDS = longPreferencesKey("accumulated_seconds")
+        val USER_PROFILES_JSON = stringPreferencesKey("user_profiles_json")
+        val ACTIVE_USER_ID = stringPreferencesKey("active_user_id")
+
+        fun playbackStateKey(userId: String): Preferences.Key<String> {
+            val safeId = userId.lowercase().replace(Regex("[^a-z0-9_-]"), "_").ifBlank { UserPlaybackState.DEFAULT_USER_ID }
+            return stringPreferencesKey("playback_state_$safeId")
+        }
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
+        val storedProfiles = PlaybackJsonCodec.decodeProfiles(prefs[Keys.USER_PROFILES_JSON])
+        val profiles = if (storedProfiles.isEmpty()) listOf(defaultUserProfile()) else storedProfiles
+        val activeUserId = prefs[Keys.ACTIVE_USER_ID]
+            ?.takeIf { id -> profiles.any { it.userId == id } }
+            ?: profiles.first().userId
+
         UserPreferences(
             adBlockEnabled = prefs[Keys.AD_BLOCK_ENABLED] ?: true,
             strictRedirectBlock = prefs[Keys.STRICT_REDIRECT_BLOCK] ?: true,
@@ -59,28 +78,69 @@ class UserPreferencesRepository(private val context: Context) {
             totalBlockedCount = prefs[Keys.TOTAL_BLOCKED_COUNT] ?: 0L,
             bookmarks = decodeBookmarks(prefs[Keys.BOOKMARKS_JSON]),
             searchHistory = decodeStringList(prefs[Keys.SEARCH_HISTORY_JSON]),
-            moviesWatched = prefs[Keys.MOVIES_WATCHED] ?: 24,
-            seriesWatched = prefs[Keys.SERIES_WATCHED] ?: 8,
-            hoursWatched = prefs[Keys.HOURS_WATCHED] ?: 142,
+            profiles = profiles,
+            activeUserId = activeUserId,
         )
     }
 
-    suspend fun recordWatchProgress(seconds: Int, isSeries: Boolean) {
-        if (seconds <= 0) return
+    val activePlaybackStateFlow: Flow<UserPlaybackState> = context.dataStore.data.map { prefs ->
+        val storedProfiles = PlaybackJsonCodec.decodeProfiles(prefs[Keys.USER_PROFILES_JSON])
+        val profiles = if (storedProfiles.isEmpty()) listOf(defaultUserProfile()) else storedProfiles
+        val activeUserId = prefs[Keys.ACTIVE_USER_ID]
+            ?.takeIf { id -> profiles.any { it.userId == id } }
+            ?: profiles.first().userId
+        PlaybackJsonCodec.decodePlaybackState(
+            raw = prefs[Keys.playbackStateKey(activeUserId)],
+            fallbackUserId = activeUserId,
+        )
+    }
+
+    suspend fun loadPlaybackState(userId: String): UserPlaybackState {
+        val prefs = context.dataStore.data.first()
+        return PlaybackJsonCodec.decodePlaybackState(
+            raw = prefs[Keys.playbackStateKey(userId)],
+            fallbackUserId = userId,
+        )
+    }
+
+    suspend fun savePlaybackState(state: UserPlaybackState) {
+        val encoded = PlaybackJsonCodec.encodePlaybackState(state)
         context.dataStore.edit { prefs ->
-            val currentSecs = (prefs[Keys.ACCUMULATED_SECONDS] ?: 0L) + seconds.toLong()
-            prefs[Keys.ACCUMULATED_SECONDS] = currentSecs
+            prefs[Keys.playbackStateKey(state.userId)] = encoded
+        }
+    }
 
-            val addedHours = (currentSecs / 3600L).toInt()
-            prefs[Keys.HOURS_WATCHED] = 142 + addedHours
+    suspend fun clearPlaybackHistory(userId: String) {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.playbackStateKey(userId))
+        }
+    }
 
-            val completedUnits = (currentSecs / 180L).toInt()
-            if (isSeries) {
-                prefs[Keys.SERIES_WATCHED] = 8 + (completedUnits / 2)
-            } else {
-                prefs[Keys.MOVIES_WATCHED] = 24 + completedUnits
+    suspend fun switchUserProfile(userId: String) {
+        context.dataStore.edit { prefs ->
+            val storedProfiles = PlaybackJsonCodec.decodeProfiles(prefs[Keys.USER_PROFILES_JSON])
+            val profiles = if (storedProfiles.isEmpty()) listOf(defaultUserProfile()) else storedProfiles
+            if (profiles.any { it.userId == userId }) {
+                prefs[Keys.ACTIVE_USER_ID] = userId
             }
         }
+    }
+
+    suspend fun createUserProfile(displayName: String): UserProfileRecord {
+        val cleanName = displayName.trim().take(28).ifBlank { "Novo Perfil" }
+        val newProfile = UserProfileRecord(
+            userId = "user_${UUID.randomUUID().toString().take(8)}",
+            displayName = cleanName,
+            createdAtMillis = System.currentTimeMillis(),
+        )
+        context.dataStore.edit { prefs ->
+            val stored = PlaybackJsonCodec.decodeProfiles(prefs[Keys.USER_PROFILES_JSON])
+            val base = if (stored.isEmpty()) listOf(defaultUserProfile()) else stored
+            val updated = (base + newProfile).take(8)
+            prefs[Keys.USER_PROFILES_JSON] = PlaybackJsonCodec.encodeProfiles(updated)
+            prefs[Keys.ACTIVE_USER_ID] = newProfile.userId
+        }
+        return newProfile
     }
 
     suspend fun setAdBlockEnabled(enabled: Boolean) {
@@ -124,10 +184,6 @@ class UserPreferencesRepository(private val context: Context) {
                     ),
                 )
                 added = true
-                val m = prefs[Keys.MOVIES_WATCHED] ?: 24
-                prefs[Keys.MOVIES_WATCHED] = m + 1
-                val h = prefs[Keys.HOURS_WATCHED] ?: 142
-                prefs[Keys.HOURS_WATCHED] = h + 2
             }
             prefs[Keys.BOOKMARKS_JSON] = encodeBookmarks(current)
         }

@@ -5,11 +5,13 @@ import UIKit
 enum ActiveSheet: Identifiable {
     case shield
     case bookmarks
+    case history
 
     var id: Int {
         switch self {
         case .shield: return 1
         case .bookmarks: return 2
+        case .history: return 3
         }
     }
 }
@@ -29,7 +31,7 @@ enum WebViewCommand {
 final class BrowserViewModel: ObservableObject {
 
     @Published var currentURL: String = AdBlockEngine.homeURLString
-    @Published var pageTitle: String = "DNS FILME"
+    @Published var pageTitle: String = "DENFLIX"
     @Published var isLoading: Bool = true
     @Published var progress: Double = 0.0
     @Published var canGoBack: Bool = false
@@ -55,6 +57,14 @@ final class BrowserViewModel: ObservableObject {
     @Published var pipLimitationMessage: String? = nil
 
     @Published var bookmarks: [BookmarkItem] = []
+    @Published var profiles: [UserProfileRecord] = []
+    @Published var activeUserId: String = UserPlaybackState.defaultUserId
+    @Published var playbackState: UserPlaybackState = UserPlaybackState()
+    @Published var livePlayback: LivePlaybackStatus = LivePlaybackStatus()
+    @Published var moviesWatched: Int = 0
+    @Published var seriesWatched: Int = 0
+    @Published var totalWatchedSeconds: Int64 = 0
+
     @Published var activeSheet: ActiveSheet? = nil
     @Published var statusNotice: String? = nil
     @Published var showInstagramPrompt: Bool = false
@@ -62,6 +72,15 @@ final class BrowserViewModel: ObservableObject {
     let commands = PassthroughSubject<WebViewCommand, Never>()
 
     private let repository: UserPreferencesRepository
+    private lazy var playbackTracker: RealPlaybackTracker = {
+        RealPlaybackTracker(
+            initialState: UserPlaybackState(userId: activeUserId),
+            onStatePersisted: { [weak self] persisted in
+                self?.repository.savePlaybackState(persisted)
+            }
+        )
+    }()
+
     private var wasBackgrounded: Bool = false
     private var suppressNextForegroundPrompt: Bool = false
     private var wasPiPActiveOnBackground: Bool = false
@@ -69,6 +88,10 @@ final class BrowserViewModel: ObservableObject {
 
     var isBookmarked: Bool {
         bookmarks.contains { $0.url == currentURL }
+    }
+
+    var activeUserDisplayName: String {
+        profiles.first(where: { $0.userId == activeUserId })?.displayName ?? UserPlaybackState.defaultUserName
     }
 
     init(repository: UserPreferencesRepository = UserPreferencesRepository()) {
@@ -81,9 +104,15 @@ final class BrowserViewModel: ObservableObject {
         self.pictureInPictureEnabled = prefs.pictureInPictureEnabled
         self.totalBlockedCount = prefs.totalBlockedCount
         self.bookmarks = prefs.bookmarks
+        self.profiles = prefs.profiles
+        self.activeUserId = prefs.activeUserId
+
+        let savedPlayback = repository.loadPlaybackState(userId: prefs.activeUserId)
+        self.playbackTracker.loadUserState(savedPlayback)
+        syncTrackerToPublished()
     }
 
-    // MARK: - App Lifecycle (Instagram Prompt & PiP continuity)
+    // MARK: - App Lifecycle (Instagram Prompt, PiP continuity & Playback Flush)
 
     func dismissInstagramPrompt() {
         showInstagramPrompt = false
@@ -106,6 +135,9 @@ final class BrowserViewModel: ObservableObject {
 
     func onAppBackgrounded() {
         wasBackgrounded = true
+        playbackTracker.flushActivePlayback(persistNow: true)
+        syncTrackerToPublished()
+
         wasPiPActiveOnBackground = isPiPActive || (pictureInPictureEnabled && isVideoPlaying)
         if pictureInPictureEnabled && (isVideoPlaying || isPiPActive) {
             MediaAudioSessionManager.shared.configureForPlayback()
@@ -127,8 +159,94 @@ final class BrowserViewModel: ObservableObject {
         if suppressNextForegroundPrompt {
             suppressNextForegroundPrompt = false
         }
-        // Keep showInstagramPrompt unchanged while app stays open in memory;
-        // it only appears again when the app is completely closed and reopened.
+    }
+
+    // MARK: - Real Playback Tracking
+
+    func onPlaybackSample(
+        isPlaying: Bool,
+        isBuffering: Bool,
+        isAd: Bool,
+        currentTimeSeconds: Double,
+        durationSeconds: Double
+    ) {
+        playbackTracker.onHtml5PlaybackSample(
+            isPlaying: isPlaying,
+            isBuffering: isBuffering,
+            isAd: isAd,
+            currentTimeSeconds: currentTimeSeconds,
+            durationSeconds: durationSeconds,
+            pageUrl: currentURL,
+            pageTitle: pageTitle
+        )
+        syncTrackerToPublished()
+    }
+
+    func onPlaybackEnded(currentTimeSeconds: Double, durationSeconds: Double) {
+        playbackTracker.onPlaybackEnded(currentTimeSeconds: currentTimeSeconds, durationSeconds: durationSeconds)
+        syncTrackerToPublished()
+    }
+
+    func onServerChanged(_ serverLabel: String) {
+        playbackTracker.onServerChanged(serverLabel)
+        syncTrackerToPublished()
+    }
+
+    func onExternalPlayerDetected(host: String, reason: String) {
+        playbackTracker.onExternalPlayerDetected(externalHost: host, reason: reason)
+        syncTrackerToPublished()
+    }
+
+    func onExternalPlayerProbe(host: String?) {
+        // Only surface external restriction if no accessible HTML5 subframe has reported real video events yet
+        if livePlayback.observability == .none {
+            let hostName = host?.isEmpty == false ? host! : "domínio externo"
+            playbackTracker.onExternalPlayerDetected(
+                externalHost: hostName,
+                reason: "Aguardando eventos HTML5 do player externo (\(hostName)). Se o embed bloquear leitura ou não iniciar vídeo real, nenhum tempo será contabilizado."
+            )
+            syncTrackerToPublished()
+        }
+    }
+
+    func onFlushPlayback() {
+        playbackTracker.flushActivePlayback(persistNow: true)
+        syncTrackerToPublished()
+    }
+
+    func switchUserProfile(_ userId: String) {
+        playbackTracker.flushActivePlayback(persistNow: true)
+        let resolved = repository.switchUserProfile(userId: userId)
+        activeUserId = resolved
+        let saved = repository.loadPlaybackState(userId: resolved)
+        playbackTracker.loadUserState(saved)
+        syncTrackerToPublished()
+    }
+
+    func createUserProfile(displayName: String) {
+        playbackTracker.flushActivePlayback(persistNow: true)
+        let res = repository.createUserProfile(displayName: displayName)
+        profiles = res.all
+        activeUserId = res.created.userId
+        let saved = repository.loadPlaybackState(userId: res.created.userId)
+        playbackTracker.loadUserState(saved)
+        syncTrackerToPublished()
+    }
+
+    func clearCurrentUserHistory() {
+        playbackTracker.clearHistory()
+        repository.clearPlaybackHistory(userId: activeUserId)
+        syncTrackerToPublished()
+        showStatusNotice("Histórico do perfil limpo")
+    }
+
+    private func syncTrackerToPublished() {
+        let st = playbackTracker.state
+        playbackState = st
+        livePlayback = playbackTracker.liveStatus
+        moviesWatched = st.moviesCompletedCount
+        seriesWatched = st.seriesCompletedCount
+        totalWatchedSeconds = st.totalWatchedSeconds
     }
 
     // MARK: - Picture in Picture Callbacks & Actions
@@ -163,7 +281,6 @@ final class BrowserViewModel: ObservableObject {
             MediaAudioSessionManager.shared.configureForPlayback()
             showStatusNotice("Picture in Picture ativo")
         } else if wasInPiP && !isPiP {
-            // Returning from PiP to inline/fullscreen video
             MediaAudioSessionManager.shared.configureForPlayback()
         }
     }
@@ -189,6 +306,8 @@ final class BrowserViewModel: ObservableObject {
     // MARK: - WebView Callbacks
 
     func onPageStarted(url: String) {
+        playbackTracker.onPageOpened(url: url, title: pageTitle)
+        syncTrackerToPublished()
         currentURL = url
         isLoading = true
         hasError = false
@@ -201,6 +320,8 @@ final class BrowserViewModel: ObservableObject {
     }
 
     func onPageFinished(url: String, canGoBack: Bool, canGoForward: Bool) {
+        playbackTracker.onPageOpened(url: url, title: pageTitle)
+        syncTrackerToPublished()
         currentURL = url
         isLoading = false
         progress = 1.0
@@ -219,7 +340,10 @@ final class BrowserViewModel: ObservableObject {
               !raw.hasPrefix("http") else {
             return
         }
-        pageTitle = sanitizeTitle(raw)
+        let sanitized = sanitizeTitle(raw)
+        playbackTracker.onPageOpened(url: currentURL, title: sanitized)
+        syncTrackerToPublished()
+        pageTitle = sanitized
     }
 
     func onNavigationStateChanged(canGoBack: Bool, canGoForward: Bool) {
@@ -335,7 +459,6 @@ final class BrowserViewModel: ObservableObject {
     func setPictureInPictureEnabled(_ enabled: Bool) {
         pictureInPictureEnabled = enabled
         repository.setPictureInPictureEnabled(enabled)
-        // Recreate WKWebView so WKWebViewConfiguration.allowsPictureInPictureMediaPlayback takes effect cleanly
         webViewConfigVersion += 1
         showStatusNotice(enabled ? "Picture in Picture ativado" : "Picture in Picture desativado")
     }
@@ -347,10 +470,13 @@ final class BrowserViewModel: ObservableObject {
     private func sanitizeTitle(_ raw: String) -> String {
         var result = raw
         if let regex1 = try? NSRegularExpression(pattern: "pobreflix(\\s*tv)?(\\.(now|com|tv|biz))?", options: .caseInsensitive) {
-            result = regex1.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "DNS FILME")
+            result = regex1.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "DENFLIX")
         }
-        if let regex2 = try? NSRegularExpression(pattern: "pobre\\s*play", options: .caseInsensitive) {
-            result = regex2.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "DNS FILME")
+        if let regex2 = try? NSRegularExpression(pattern: "pobre\\s*play|dns\\s*filme", options: .caseInsensitive) {
+            result = regex2.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "DENFLIX")
+        }
+        if let regexTagline = try? NSRegularExpression(pattern: "assistir\\s+filmes\\s+online\\s+e\\s+s[ée]ries\\s+gr[aá]tis(\\s+em)?\\s+hd", options: .caseInsensitive) {
+            result = regexTagline.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "O seu cinema, onde você estiver! Filmes, séries e entretenimento na palma da sua mão")
         }
         if let regex3 = try? NSRegularExpression(pattern: "\\bdiscord\\b", options: .caseInsensitive) {
             result = regex3.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "@denilson_13sp")

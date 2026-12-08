@@ -1,6 +1,6 @@
 workflows:
   ios-signed-ipa:
-    name: DNS FILME iOS (IPA Assinado - App Store / Ad-Hoc)
+    name: DENFLIX iOS (IPA Assinado - App Store / Ad-Hoc)
     max_build_duration: 60
     instance_type: mac_mini_m2
     working_directory: IOS
@@ -28,7 +28,7 @@ workflows:
       - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
 
   ios-unsigned-ipa:
-    name: DNS FILME iOS (IPA Sem Assinatura para Sideload)
+    name: DENFLIX iOS (IPA Sem Assinatura para Sideload)
     max_build_duration: 60
     instance_type: mac_mini_m2
     working_directory: IOS

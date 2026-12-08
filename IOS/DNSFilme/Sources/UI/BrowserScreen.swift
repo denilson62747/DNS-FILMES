@@ -13,7 +13,10 @@ struct BrowserScreen: View {
                     TopCinemaBar(
                         isLoading: viewModel.isLoading,
                         progress: viewModel.progress,
-                        onBrandClick: { viewModel.navigateHome() },
+                        moviesWatched: viewModel.moviesWatched,
+                        seriesWatched: viewModel.seriesWatched,
+                        totalWatchedSeconds: viewModel.totalWatchedSeconds,
+                        onOpenHistory: { viewModel.openSheet(.history) },
                         onOpenMenu: { viewModel.openSheet(.shield) }
                     )
                 }
@@ -116,7 +119,8 @@ struct BrowserScreen: View {
                 ShieldSettingsSheet(
                     viewModel: viewModel,
                     onDismiss: { viewModel.closeSheet() },
-                    onOpenBookmarks: { viewModel.openSheet(.bookmarks) }
+                    onOpenBookmarks: { viewModel.openSheet(.bookmarks) },
+                    onOpenHistory: { viewModel.openSheet(.history) }
                 )
             case .bookmarks:
                 BookmarksSheet(
@@ -129,6 +133,11 @@ struct BrowserScreen: View {
                         viewModel.removeBookmark(url: item.url)
                     }
                 )
+            case .history:
+                PlaybackHistorySheet(
+                    viewModel: viewModel,
+                    onDismiss: { viewModel.closeSheet() }
+                )
             }
         }
     }
@@ -137,19 +146,56 @@ struct BrowserScreen: View {
 private struct TopCinemaBar: View {
     let isLoading: Bool
     let progress: Double
-    let onBrandClick: () -> Void
+    let moviesWatched: Int
+    let seriesWatched: Int
+    let totalWatchedSeconds: Int64
+    let onOpenHistory: () -> Void
     let onOpenMenu: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button(action: onBrandClick) {
-                    Text("DNS FILME")
-                        .font(CinemaTheme.outfitFont(size: 23, weight: .bold))
-                        .tracking(0.6)
-                        .foregroundColor(CinemaTheme.crimsonPrimary)
-                        .padding(.vertical, 4)
+                Button(action: onOpenHistory) {
+                    HStack(spacing: 8) {
+                        HStack(spacing: 4) {
+                            Text("🎬").font(.system(size: 11))
+                            Text("\(moviesWatched) filmes")
+                                .font(CinemaTheme.jakartaFont(size: 11, weight: .bold))
+                                .foregroundColor(.white)
+                        }
+
+                        Text("•")
+                            .font(.system(size: 10))
+                            .foregroundColor(CinemaTheme.textSecondary)
+
+                        HStack(spacing: 4) {
+                            Text("📺").font(.system(size: 11))
+                            Text("\(seriesWatched) séries")
+                                .font(CinemaTheme.jakartaFont(size: 11, weight: .bold))
+                                .foregroundColor(.white)
+                        }
+
+                        Text("•")
+                            .font(.system(size: 10))
+                            .foregroundColor(CinemaTheme.textSecondary)
+
+                        HStack(spacing: 4) {
+                            Text("⏱️").font(.system(size: 11))
+                            Text(formatCompactDuration(totalWatchedSeconds))
+                                .font(CinemaTheme.jakartaFont(size: 11, weight: .bold))
+                                .foregroundColor(CinemaTheme.crimsonPrimary)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(CinemaTheme.surfaceElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(CinemaTheme.dividerSubtle, lineWidth: 1)
+                    )
                 }
+                .accessibilityLabel("Abrir histórico e estatísticas reais")
 
                 Spacer()
 
@@ -161,7 +207,7 @@ private struct TopCinemaBar: View {
                 }
                 .accessibilityLabel("Abrir menu de opções")
             }
-            .padding(.leading, 16)
+            .padding(.leading, 12)
             .padding(.trailing, 8)
             .padding(.vertical, 2)
             .background(CinemaTheme.obsidian)
@@ -358,7 +404,7 @@ private struct InstagramFollowOverlay: View {
                     .foregroundColor(.white)
                     .multilineTextAlignment(.center)
 
-                Text("Acompanhe novidades, atualizações e lançamentos do DNS FILME em primeira mão.")
+                Text("Acompanhe novidades, atualizações e lançamentos do DENFLIX em primeira mão.")
                     .font(CinemaTheme.jakartaFont(size: 13))
                     .foregroundColor(CinemaTheme.textSecondary)
                     .multilineTextAlignment(.center)
@@ -375,7 +421,7 @@ private struct InstagramFollowOverlay: View {
                 .padding(.top, 6)
 
                 Button(action: onContinueClick) {
-                    Text("Entrar no DNS FILME")
+                    Text("Entrar no DENFLIX")
                         .font(CinemaTheme.jakartaFont(size: 13, weight: .semibold))
                         .foregroundColor(CinemaTheme.textSecondary)
                         .frame(maxWidth: .infinity)

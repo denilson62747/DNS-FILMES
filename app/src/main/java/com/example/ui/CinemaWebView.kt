@@ -59,7 +59,11 @@ fun CinemaWebView(
     onShowNotice: (String) -> Unit,
     onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -> Unit,
     onExitFullscreen: () -> Unit,
-    onRecordWatchTime: (Int, Boolean) -> Unit,
+    onPlaybackSample: (Boolean, Boolean, Boolean, Double, Double, String?, String?) -> Unit,
+    onPlaybackEnded: (Double, Double) -> Unit,
+    onServerChanged: (String) -> Unit,
+    onExternalPlayerDetected: (String, String) -> Unit,
+    onFlushPlayback: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -110,8 +114,57 @@ fun CinemaWebView(
 
             class WatchTimeBridge {
                 @android.webkit.JavascriptInterface
-                fun recordWatchTime(seconds: Int, isSeries: Boolean) {
-                    onRecordWatchTime(seconds, isSeries)
+                fun onPlaybackSample(
+                    isPlaying: Boolean,
+                    isBuffering: Boolean,
+                    isAd: Boolean,
+                    currentTimeSeconds: Double,
+                    durationSeconds: Double,
+                    pageUrl: String?,
+                    pageTitle: String?,
+                ) {
+                    webViewInstance.post {
+                        onPlaybackSample(
+                            isPlaying,
+                            isBuffering,
+                            isAd,
+                            currentTimeSeconds,
+                            durationSeconds,
+                            pageUrl,
+                            pageTitle,
+                        )
+                    }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun onPlaybackEnded(currentTimeSeconds: Double, durationSeconds: Double) {
+                    webViewInstance.post {
+                        onPlaybackEnded(currentTimeSeconds, durationSeconds)
+                    }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun onServerChanged(serverLabel: String?) {
+                    val label = serverLabel?.trim().orEmpty()
+                    if (label.isNotEmpty()) {
+                        webViewInstance.post {
+                            onServerChanged(label)
+                        }
+                    }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun onExternalPlayerDetected(host: String?, reason: String?) {
+                    webViewInstance.post {
+                        onExternalPlayerDetected(host.orEmpty(), reason.orEmpty())
+                    }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun onFlushRequested() {
+                    webViewInstance.post {
+                        onFlushPlayback()
+                    }
                 }
             }
             addJavascriptInterface(WatchTimeBridge(), "AndroidWatchBridge")
@@ -301,6 +354,7 @@ fun CinemaWebView(
 
     DisposableEffect(Unit) {
         onDispose {
+            onFlushPlayback()
             webViewRef?.apply {
                 stopLoading()
                 destroy()
@@ -326,4 +380,5 @@ private fun injectScripts(
         webView.evaluateJavascript(PageInjectionScripts.buildMobileOptimizationScript(), null)
     }
     webView.evaluateJavascript(PageInjectionScripts.buildBrandingScript(), null)
+    webView.evaluateJavascript(PageInjectionScripts.buildPlaybackTrackingScript(), null)
 }
