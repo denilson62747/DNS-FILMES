@@ -41,6 +41,19 @@ enum PageInjectionScripts {
                     [id*="popup-ad"],
                     [class*="floating-ad"],
                     [class*="sticky-ad"],
+                    [class*="chillbet"],
+                    [class*="betano"],
+                    [class*="bet365"],
+                    [class*="1xbet"],
+                    [class*="blaze"],
+                    [class*="pixbet"],
+                    [class*="estrelabet"],
+                    [class*="brazino"],
+                    [class*="banner"],
+                    [id*="banner"],
+                    [class*="pub_"],
+                    [class*="advert"],
+                    [id*="advert"],
                     [data-ad-slot],
                     [data-google-query-id],
                     iframe[src*="doubleclick"],
@@ -54,10 +67,13 @@ enum PageInjectionScripts {
                     a[href*="betano"],
                     a[href*="bet365"],
                     a[href*="1xbet"],
-                    a[href*="blaze.com"],
+                    a[href*="blaze"],
                     a[href*="pixbet"],
                     a[href*="estrelabet"],
-                    a[href*="brazino"] {
+                    a[href*="brazino"],
+                    a[href*="chillbet"],
+                    div[style*="z-index: 2147483647"],
+                    div[style*="z-index:999999"] {
                         display: none !important;
                         visibility: hidden !important;
                         height: 0 !important;
