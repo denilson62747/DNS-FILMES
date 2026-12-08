@@ -427,9 +427,14 @@ function buildInjectedBridgeScript(opts: {
       try { resolvedUrl = new URL(resolvedStr); } catch (e) { return; }
 
       if (hostInList(resolvedUrl.hostname, ALLOWED_SITE_DOMAINS)) {
+        var isPlayerLink = resolvedUrl.pathname.indexOf('/assistir/') !== -1 || resolvedUrl.pathname.indexOf('/episodio') !== -1 || resolvedUrl.searchParams.has('player') || resolvedUrl.searchParams.has('episodio');
+        if (isPlayerLink) {
+          // Permite navegação natural interna do player/episódio dentro do iframe proxied
+          return;
+        }
         ev.preventDefault();
         ev.stopPropagation();
-        var cleanTitle = (anchor.getAttribute('title') || anchor.textContent || '').replace(/\\s+/g, ' ').trim();
+        var cleanTitle = (anchor.getAttribute('title') || anchor.textContent || '').replace(/\s+/g, ' ').trim();
         if (window.parent && window.parent !== window) {
           postParent({ type: 'denflix:navigate', url: resolvedStr, title: cleanTitle });
         } else {
