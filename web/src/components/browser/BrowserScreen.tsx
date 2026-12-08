@@ -104,11 +104,9 @@ export const BrowserScreen: React.FC<BrowserScreenProps> = ({ viewModel, auth })
 
   const isMyListOpen = viewModel.activeSheet === 'bookmarks';
 
-  // No navegador web, sandbox sem allow-popups bloqueia popunders quando AdBlock/RedirectBlock estão ativos
+  // No navegador web, sandbox com allow-popups, allow-modals e allow-pointer-lock permite inicialização correta dos players de vídeo e canvas sem tela preta
   const iframeSandbox = viewModel.adBlockEnabled
-    ? viewModel.strictRedirectBlock
-      ? 'allow-scripts allow-same-origin allow-forms allow-presentation'
-      : 'allow-scripts allow-same-origin allow-forms allow-presentation allow-popups'
+    ? 'allow-scripts allow-same-origin allow-forms allow-presentation allow-popups allow-modals allow-pointer-lock'
     : undefined;
 
   return (

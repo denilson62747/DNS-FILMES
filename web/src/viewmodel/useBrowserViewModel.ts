@@ -516,12 +516,26 @@ export function useBrowserViewModel() {
     });
   }, []);
 
-  // Bridge de eventos postMessage vindos do iframe proxied (navegação, título, ads bloqueados, links externos)
+  // Bridge de eventos postMessage vindos do iframe proxied (navegação, título, ads bloqueados, links externos, reprodução)
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {
       if (typeof window !== 'undefined' && ev.origin !== window.location.origin) return;
       const data = ev.data as
-        | { type?: string; url?: string; title?: string }
+        | {
+            type?: string;
+            url?: string;
+            title?: string;
+            isPlaying?: boolean;
+            isBuffering?: boolean;
+            isAd?: boolean;
+            currentTimeSeconds?: number;
+            durationSeconds?: number;
+            pageUrl?: string;
+            pageTitle?: string;
+            serverLabel?: string;
+            host?: string;
+            reason?: string;
+          }
         | null
         | undefined;
       if (!data || typeof data.type !== 'string') return;
@@ -534,12 +548,39 @@ export function useBrowserViewModel() {
         registerBlockedPopup();
       } else if (data.type === 'denflix:openExternal' && typeof data.url === 'string' && data.url) {
         openExternalTab(data.url);
+      } else if (data.type === 'denflix:playbackSample') {
+        trackerRef.current.onHtml5PlaybackSample(
+          Boolean(data.isPlaying),
+          Boolean(data.isBuffering),
+          Boolean(data.isAd),
+          Number(data.currentTimeSeconds || 0),
+          Number(data.durationSeconds || 0),
+          data.pageUrl,
+          data.pageTitle,
+          data.serverLabel
+        );
+        syncTrackerToState();
+      } else if (data.type === 'denflix:playbackEnded') {
+        trackerRef.current.onPlaybackEnded(
+          Number(data.currentTimeSeconds || 0),
+          Number(data.durationSeconds || 0)
+        );
+        syncTrackerToState();
+      } else if (data.type === 'denflix:serverChanged' && typeof data.serverLabel === 'string') {
+        trackerRef.current.onServerChanged(data.serverLabel);
+        syncTrackerToState();
+      } else if (data.type === 'denflix:externalPlayer') {
+        trackerRef.current.onExternalPlayerDetected(data.host || null, data.reason || '');
+        syncTrackerToState();
+      } else if (data.type === 'denflix:flushPlayback') {
+        trackerRef.current.flushActivePlayback(true);
+        syncTrackerToState();
       }
     };
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [loadURL, openExternalTab, registerBlockedPopup]);
+  }, [loadURL, openExternalTab, registerBlockedPopup, syncTrackerToState]);
 
   return {
     currentURL,
