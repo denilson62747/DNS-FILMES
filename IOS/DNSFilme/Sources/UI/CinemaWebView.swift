@@ -109,7 +109,15 @@ struct CinemaWebView: UIViewRepresentable {
         private var lastMobileOptState: Bool?
         private var lastPiPState: Bool?
         private var hasLoadedInitial = false
-        private let contentRuleIdentifier = "dns_filme_adblock_rules_v4"
+        private var isPreparingContentRules = false
+        private var pendingLoadURL: URL?
+        private let contentRuleIdentifier = "dns_filme_adblock_rules_v5"
+        private let legacyRuleIdentifiers = [
+            "dns_filme_adblock_rules_v1",
+            "dns_filme_adblock_rules_v2",
+            "dns_filme_adblock_rules_v3",
+            "dns_filme_adblock_rules_v4"
+        ]
 
         init(viewModel: BrowserViewModel) {
             self.viewModel = viewModel
@@ -256,7 +264,13 @@ struct CinemaWebView: UIViewRepresentable {
             }
 
             // Look up existing compiled rule list in store before recompiling
-            WKContentRuleListStore.default().lookUpContentRuleList(forIdentifier: contentRuleIdentifier) { [weak self, weak webView] existingList, _ in
+            isPreparingContentRules = true
+            let ruleStore = WKContentRuleListStore.default()
+            for legacyId in legacyRuleIdentifiers {
+                ruleStore.removeContentRuleList(forIdentifier: legacyId, completionHandler: nil)
+            }
+            let activeRuleId = contentRuleIdentifier
+            ruleStore.lookUpContentRuleList(forIdentifier: activeRuleId) { [weak self, weak webView] existingList, _ in
                 Task { @MainActor in
                     if let existingList = existingList {
                         print("[DNS FILME AdBlock] WKContentRuleList carregada do cache persistente com sucesso.")
@@ -265,20 +279,16 @@ struct CinemaWebView: UIViewRepresentable {
                             controller.removeAllContentRuleLists()
                             controller.add(existingList)
                         }
-                        if loadInitialIfNeeded, let self, let webView, !self.hasLoadedInitial {
-                            self.hasLoadedInitial = true
-                            if let targetURL {
-                                webView.load(URLRequest(url: targetURL))
-                            }
-                        }
+                        self?.isPreparingContentRules = false
+                        self?.flushInitialOrPendingLoad(on: webView, fallbackURL: targetURL, loadInitialIfNeeded: loadInitialIfNeeded)
                         return
                     }
 
                     // Compile rule list once and cache
                     if let rulesJSON = AdBlockEngine.buildContentBlockerRulesJSON() {
                         print("[DNS FILME AdBlock] Iniciando compilação nativa de regras WKContentRuleList...")
-                        WKContentRuleListStore.default().compileContentRuleList(
-                            forIdentifier: self?.contentRuleIdentifier ?? "dns_filme_adblock_rules_v1",
+                        ruleStore.compileContentRuleList(
+                            forIdentifier: activeRuleId,
                             encodedContentRuleList: rulesJSON
                         ) { [weak self, weak webView] compiledList, compileError in
                             Task { @MainActor in
@@ -293,20 +303,34 @@ struct CinemaWebView: UIViewRepresentable {
                                         controller.add(compiledList)
                                     }
                                 }
-                                if loadInitialIfNeeded, let self, let webView, !self.hasLoadedInitial {
-                                    self.hasLoadedInitial = true
-                                    if let targetURL {
-                                        webView.load(URLRequest(url: targetURL))
-                                    }
-                                }
+                                self?.isPreparingContentRules = false
+                                self?.flushInitialOrPendingLoad(on: webView, fallbackURL: targetURL, loadInitialIfNeeded: loadInitialIfNeeded)
                             }
                         }
-                    } else if loadInitialIfNeeded, let self, let webView, !self.hasLoadedInitial {
-                        self.hasLoadedInitial = true
-                        if let targetURL {
-                            webView.load(URLRequest(url: targetURL))
-                        }
+                    } else {
+                        self?.isPreparingContentRules = false
+                        self?.flushInitialOrPendingLoad(on: webView, fallbackURL: targetURL, loadInitialIfNeeded: loadInitialIfNeeded)
                     }
+                }
+            }
+        }
+
+        private func flushInitialOrPendingLoad(
+            on webView: WKWebView?,
+            fallbackURL: URL?,
+            loadInitialIfNeeded: Bool
+        ) {
+            guard let webView else { return }
+            if let queuedURL = pendingLoadURL {
+                pendingLoadURL = nil
+                hasLoadedInitial = true
+                webView.load(URLRequest(url: queuedURL))
+                return
+            }
+            if loadInitialIfNeeded && !hasLoadedInitial {
+                hasLoadedInitial = true
+                if let fallbackURL {
+                    webView.load(URLRequest(url: fallbackURL))
                 }
             }
         }
@@ -316,7 +340,11 @@ struct CinemaWebView: UIViewRepresentable {
             switch command {
             case .loadURL(let urlString):
                 if let url = URL(string: urlString) {
-                    webView.load(URLRequest(url: url))
+                    if viewModel.adBlockEnabled && isPreparingContentRules && CinemaWebView.cachedRuleList == nil {
+                        pendingLoadURL = url
+                    } else {
+                        webView.load(URLRequest(url: url))
+                    }
                 }
             case .reload:
                 webView.reload()
@@ -502,18 +530,19 @@ struct CinemaWebView: UIViewRepresentable {
                 return
             }
 
-            let targetHost = targetURL.host.map { AdBlockEngine.normalizeHost($0) }
-
-            // Allow trusted video player hosts immediately on main frame
-            if AdBlockEngine.isTrustedMediaHost(targetHost) {
-                decisionHandler(.allow)
-                return
-            }
-
+            // Block explicit ad URLs/subdomains BEFORE allowing trusted media hosts (e.g. adx.streamwish.to)
             if viewModel.adBlockEnabled && AdBlockEngine.shouldBlockRequest(targetURL.absoluteString) {
                 print("[DNS FILME AdBlock] Requisição/URL de anúncio bloqueada: \(targetURL.absoluteString)")
                 viewModel.onAdBlocked(showNotice: true, noticeText: "Anúncio ou redirecionamento bloqueado")
                 decisionHandler(.cancel)
+                return
+            }
+
+            let targetHost = targetURL.host.map { AdBlockEngine.normalizeHost($0) }
+
+            // Allow trusted video player hosts on main frame once ad-domain check passes
+            if AdBlockEngine.isTrustedMediaHost(targetHost) {
+                decisionHandler(.allow)
                 return
             }
 
@@ -552,6 +581,22 @@ struct CinemaWebView: UIViewRepresentable {
                 viewModel.onAdBlocked(showNotice: true, noticeText: reason)
                 decisionHandler(.cancel)
             }
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationResponse: WKNavigationResponse,
+            decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+        ) {
+            if viewModel.adBlockEnabled,
+               let responseURL = navigationResponse.response.url?.absoluteString,
+               AdBlockEngine.shouldBlockRequest(responseURL) {
+                print("[DNS FILME AdBlock] Resposta redirecionada para anúncio bloqueada: \(responseURL)")
+                viewModel.onAdBlocked(showNotice: !navigationResponse.isForMainFrame ? false : true, noticeText: nil)
+                decisionHandler(.cancel)
+                return
+            }
+            decisionHandler(.allow)
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {

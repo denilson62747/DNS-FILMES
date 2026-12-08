@@ -7,10 +7,26 @@ enum PageInjectionScripts {
             if (window.__dnsVideoAdShieldActive) return;
             window.__dnsVideoAdShieldActive = true;
 
-            // 1. Mock Google IMA SDK if requested so players skip ads cleanly
+            // 1. Mock Google IMA SDK cleanly so players skip pre-roll ads without stalling
             try {
                 if (!window.google) window.google = {};
                 if (!window.google.ima) {
+                    var EmptyAdManager = function() {
+                        var mgrHandlers = {};
+                        this.addEventListener = function(evt, fn) { mgrHandlers[evt] = fn; };
+                        this.removeEventListener = function() {};
+                        this.init = function() {};
+                        this.start = function() {
+                            setTimeout(function() {
+                                if (mgrHandlers['allAdsCompleted']) mgrHandlers['allAdsCompleted']({});
+                                if (mgrHandlers['contentResumeRequested']) mgrHandlers['contentResumeRequested']({});
+                            }, 0);
+                        };
+                        this.resize = function() {};
+                        this.destroy = function() {};
+                        this.setVolume = function() {};
+                        this.getRemainingTime = function() { return 0; };
+                    };
                     window.google.ima = {
                         AdDisplayContainer: function() {
                             this.initialize = function() {};
@@ -19,6 +35,7 @@ enum PageInjectionScripts {
                         AdsLoader: function() {
                             var handlers = {};
                             this.addEventListener = function(evt, handler) { handlers[evt] = handler; };
+                            this.removeEventListener = function() {};
                             this.requestAds = function() {
                                 setTimeout(function() {
                                     if (handlers['adError']) {
@@ -33,44 +50,78 @@ enum PageInjectionScripts {
                             this.contentComplete = function() {};
                             this.destroy = function() {};
                         },
+                        AdsManagerLoadedEvent: { Type: { ADS_MANAGER_LOADED: 'adsManagerLoaded' } },
+                        AdsRenderingSettings: function() {},
                         AdsRequest: function() {},
                         ViewMode: { NORMAL: 0, FULLSCREEN: 1 },
                         AdError: { Type: {} },
-                        AdEvent: { Type: {} }
+                        AdErrorEvent: { Type: { AD_ERROR: 'adError' } },
+                        AdEvent: {
+                            Type: {
+                                ALL_ADS_COMPLETED: 'allAdsCompleted',
+                                CONTENT_PAUSE_REQUESTED: 'contentPauseRequested',
+                                CONTENT_RESUME_REQUESTED: 'contentResumeRequested',
+                                COMPLETE: 'complete',
+                                SKIPPED: 'skipped'
+                            }
+                        },
+                        settings: { setLocale: function() {}, setVpaidMode: function() {}, setDisableCustomPlaybackForIOS10Plus: function() {} },
+                        ImaSdkSettings: { VpaidMode: { DISABLED: 0, ENABLED: 1, INSECURE: 2 } },
+                        AdsManager: EmptyAdManager
                     };
                 }
             } catch (e) {}
 
-            var adPattern = /(vast|vmap|vpaid|preroll|midroll|ad_tag|adtag|adunit|pagead|doubleclick|imasdk|popads|adsterra|exoclick|propeller|monetag|clickadu|juicyads|srv\d+\.com|pixelmesh|chillbet)/i;
-            var mediaExtPattern = /\.(m3u8|mp4|ts|m4s|webm|mpd|vtt|srt)($|\?)/i;
+            // 2. Neutralize window.open inside player iframes & main frame so tapping Play cannot spawn popunder tabs
+            try {
+                var noopOpen = function() { return null; };
+                window.open = noopOpen;
+                Object.defineProperty(window, 'open', {
+                    value: noopOpen,
+                    writable: false,
+                    configurable: true
+                });
+            } catch (e) {}
+
+            var adDomainPattern = /(imasdk\.googleapis\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|adservice\.google\.com|exoclick\.com|exosrv\.com|realsrv\.com|tsyndicate\.com|magsrv\.com|pemsrv\.com|popads\.net|popcash\.net|adsterra\.com|highperformanceformat\.com|topcreativeformat\.com|profitabledisplaynetwork\.com|effectivegatecpm\.com|propellerads\.com|propellerclick\.com|monetag\.com|acscdn\.com|alwingulla\.com|onclickalgo\.com|clickadu\.com|juicyads\.com|trafficjunky\.net|trafficstars\.com|hilltopads\.net|vidroll\.io|connatix\.com|lkqd\.net|vidoomy\.com|aniview\.com|primis\.tech|springserve\.com|spotxchange\.com|vast\.yandex\.ru|vast\.ad-delivery\.net|adx\.streamwish\.to|videoadex\.com|adtelligent\.com|servebom\.com|theadx\.com|srv\d+\.com|pixelmesh|chillbet)/i;
+            var hlsOrSubtitlePattern = /\.(m3u8|ts|m4s|mpd|vtt|srt)($|\?)/i;
+            var adEndpointPattern = /(\/vast(\/|\?|$|\.(xml|json))|\/vmap(\/|\?|$|\.(xml|json))|\/vpaid(\/|\?|$|\.(xml|js))|[?&](vast|vmap|vpaid|preroll|midroll|ad_tag|adtag|videoads)=|\/preroll|\/midroll|\/videoads\/|\/popunder|\/popup[-_]?ad|\/adserver|\/adunit|pagead)/i;
+            var trustedPlayerPattern = /(embedder|warezcdn|supervideo|filemoon|streamwish|vidhide|dood|mixdrop|uqload|voe|lulustream|mp4upload|youtube|vimeo|playerflixapi)/i;
 
             function isAdUrl(url) {
                 if (!url || typeof url !== 'string') return false;
-                var lower = url.toLowerCase();
-                // Never block real video streaming chunks or playlists
-                if (mediaExtPattern.test(lower)) return false;
-                return adPattern.test(lower);
+                var lower = url.toLowerCase().trim();
+                if (lower.indexOf('data:') === 0 || lower.indexOf('blob:') === 0 || lower.indexOf('about:') === 0) {
+                    return false;
+                }
+                // Always block known ad networks even if serving .mp4 pre-roll files
+                if (adDomainPattern.test(lower)) return true;
+                // Never block HLS/DASH streaming chunks or subtitles on non-ad CDNs
+                if (hlsOrSubtitlePattern.test(lower)) return false;
+                // Block explicit VAST/VMAP/VPAID/preroll endpoints (including /preroll/ad.mp4)
+                return adEndpointPattern.test(lower);
             }
 
             var emptyVastXml = '<?xml version="1.0" encoding="UTF-8"?><VAST version="3.0"/>';
 
-            // 2. Intercept window.fetch for VAST/VMAP ad requests across all frames
+            // 3. Intercept window.fetch for VAST/VMAP/JSON ad requests across all frames
             if (typeof window.fetch === 'function') {
                 var origFetch = window.fetch;
                 window.fetch = function(resource, init) {
                     var url = (typeof resource === 'string') ? resource : (resource && resource.url ? resource.url : '');
                     if (isAdUrl(url)) {
-                        return Promise.resolve(new Response(emptyVastXml, {
+                        var isJson = url.toLowerCase().indexOf('.json') !== -1;
+                        return Promise.resolve(new Response(isJson ? '{}' : emptyVastXml, {
                             status: 200,
                             statusText: 'OK',
-                            headers: { 'Content-Type': 'application/xml' }
+                            headers: { 'Content-Type': isJson ? 'application/json' : 'application/xml' }
                         }));
                     }
                     return origFetch.apply(this, arguments);
                 };
             }
 
-            // 3. Intercept XMLHttpRequest for VAST/VMAP ad requests across all frames
+            // 4. Intercept XMLHttpRequest for VAST/VMAP/JSON ad requests across all frames
             if (typeof window.XMLHttpRequest === 'function') {
                 var OrigXHR = window.XMLHttpRequest;
                 var origOpen = OrigXHR.prototype.open;
@@ -85,19 +136,24 @@ enum PageInjectionScripts {
                 OrigXHR.prototype.send = function(body) {
                     if (this.__dnsIsAd) {
                         var xhr = this;
+                        var isJson = (this.__dnsUrl || '').toLowerCase().indexOf('.json') !== -1;
+                        var payload = isJson ? '{}' : emptyVastXml;
                         setTimeout(function() {
                             try {
                                 Object.defineProperty(xhr, 'readyState', { value: 4, writable: false });
                                 Object.defineProperty(xhr, 'status', { value: 200, writable: false });
-                                Object.defineProperty(xhr, 'statusText', { value: 'OK', writable: false });
-                                Object.defineProperty(xhr, 'responseText', { value: emptyVastXml, writable: false });
-                                Object.defineProperty(xhr, 'response', { value: emptyVastXml, writable: false });
+                                Object.defineProperty(xhr, 'statusText', { value: 200 === 200 ? 'OK' : '', writable: false });
+                                Object.defineProperty(xhr, 'responseText', { value: payload, writable: false });
+                                Object.defineProperty(xhr, 'response', { value: payload, writable: false });
                                 if (typeof xhr.onreadystatechange === 'function') {
                                     xhr.onreadystatechange(new Event('readystatechange'));
                                 }
                                 if (typeof xhr.onload === 'function') {
                                     xhr.onload(new Event('load'));
                                 }
+                                xhr.dispatchEvent(new Event('readystatechange'));
+                                xhr.dispatchEvent(new Event('load'));
+                                xhr.dispatchEvent(new Event('loadend'));
                             } catch (e) {}
                         }, 0);
                         return;
@@ -105,6 +161,196 @@ enum PageInjectionScripts {
                     return origSend.apply(this, arguments);
                 };
             }
+
+            // 5. Intercept navigator.sendBeacon for ad trackers
+            if (navigator && typeof navigator.sendBeacon === 'function') {
+                var origBeacon = navigator.sendBeacon.bind(navigator);
+                navigator.sendBeacon = function(url, data) {
+                    if (isAdUrl(url)) return true;
+                    return origBeacon(url, data);
+                };
+            }
+
+            // 6. Intercept dynamic <script> & <iframe> ad tags inserted inside player iframes
+            function neutralizeAdElement(el) {
+                if (!el || el.nodeType !== 1) return false;
+                var tag = el.tagName;
+                if (tag === 'SCRIPT') {
+                    var sSrc = el.__dnsBlockedAdSrc || el.getAttribute('src') || el.src || '';
+                    if (sSrc && isAdUrl(sSrc)) {
+                        try {
+                            el.type = 'javascript/blocked';
+                            el.removeAttribute('src');
+                            setTimeout(function() {
+                                if (sSrc.toLowerCase().indexOf('imasdk.googleapis.com') !== -1 && typeof el.onload === 'function') {
+                                    el.onload(new Event('load'));
+                                } else if (typeof el.onerror === 'function') {
+                                    el.onerror(new Event('error'));
+                                }
+                            }, 0);
+                        } catch (e) {}
+                        return true;
+                    }
+                } else if (tag === 'IFRAME') {
+                    var fSrc = el.getAttribute('src') || el.getAttribute('data-src') || '';
+                    if (isAdUrl(fSrc) && !trustedPlayerPattern.test(fSrc)) {
+                        try {
+                            el.setAttribute('src', 'about:blank');
+                            el.style.setProperty('display', 'none', 'important');
+                            el.style.setProperty('pointer-events', 'none', 'important');
+                        } catch (e) {}
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            try {
+                var origScriptDesc = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, 'src');
+                if (origScriptDesc && origScriptDesc.set) {
+                    Object.defineProperty(HTMLScriptElement.prototype, 'src', {
+                        get: function() { return origScriptDesc.get.call(this); },
+                        set: function(val) {
+                            if (isAdUrl(val)) {
+                                this.__dnsBlockedAdSrc = String(val);
+                                this.type = 'javascript/blocked';
+                                return;
+                            }
+                            return origScriptDesc.set.call(this, val);
+                        },
+                        configurable: true
+                    });
+                }
+                var origSetAttr = Element.prototype.setAttribute;
+                Element.prototype.setAttribute = function(name, value) {
+                    if (typeof name === 'string' && name.toLowerCase() === 'src') {
+                        if (this.tagName === 'SCRIPT' && isAdUrl(String(value))) {
+                            this.__dnsBlockedAdSrc = String(value);
+                            this.type = 'javascript/blocked';
+                            return;
+                        }
+                        if (this.tagName === 'IFRAME' && isAdUrl(String(value)) && !trustedPlayerPattern.test(String(value))) {
+                            return origSetAttr.call(this, 'src', 'about:blank');
+                        }
+                    }
+                    return origSetAttr.call(this, name, value);
+                };
+                var origAppend = Node.prototype.appendChild;
+                Node.prototype.appendChild = function(child) {
+                    if (neutralizeAdElement(child) && child.tagName === 'IFRAME') {
+                        return child;
+                    }
+                    return origAppend.call(this, child);
+                };
+                var origInsertBefore = Node.prototype.insertBefore;
+                Node.prototype.insertBefore = function(newNode, refNode) {
+                    if (neutralizeAdElement(newNode) && newNode.tagName === 'IFRAME') {
+                        return newNode;
+                    }
+                    return origInsertBefore.call(this, newNode, refNode);
+                };
+            } catch (e) {}
+
+            // 7. Strip VAST/advertising config hooks in FluidPlayer & JWPlayer if present (keeping sources intact)
+            try {
+                var _fluidPlayerImpl = undefined;
+                Object.defineProperty(window, 'fluidPlayer', {
+                    configurable: true,
+                    get: function() { return _fluidPlayerImpl; },
+                    set: function(fn) {
+                        if (typeof fn !== 'function') {
+                            _fluidPlayerImpl = fn;
+                            return;
+                        }
+                        _fluidPlayerImpl = function(target, opts) {
+                            try {
+                                if (opts && typeof opts === 'object' && opts.vastOptions) {
+                                    opts.vastOptions = { adList: [], skipButtonCaption: '', adCTAText: false };
+                                }
+                            } catch (e) {}
+                            return fn.call(this, target, opts);
+                        };
+                    }
+                });
+            } catch (e) {}
+
+            try {
+                var _jwPlayerImpl = undefined;
+                Object.defineProperty(window, 'jwplayer', {
+                    configurable: true,
+                    get: function() { return _jwPlayerImpl; },
+                    set: function(fn) {
+                        if (typeof fn !== 'function') {
+                            _jwPlayerImpl = fn;
+                            return;
+                        }
+                        var wrappedJw = function() {
+                            var instance = fn.apply(this, arguments);
+                            if (instance && typeof instance.setup === 'function' && !instance.__dnsWrappedSetup) {
+                                var origSetup = instance.setup.bind(instance);
+                                instance.__dnsWrappedSetup = true;
+                                instance.setup = function(cfg) {
+                                    try {
+                                        if (cfg && typeof cfg === 'object') {
+                                            if (cfg.advertising) delete cfg.advertising;
+                                            if (cfg.vast) delete cfg.vast;
+                                        }
+                                    } catch (e) {}
+                                    return origSetup(cfg);
+                                };
+                            }
+                            return instance;
+                        };
+                        try {
+                            Object.keys(fn).forEach(function(k) { wrappedJw[k] = fn[k]; });
+                        } catch (e) {}
+                        _jwPlayerImpl = wrappedJw;
+                    }
+                });
+            } catch (e) {}
+
+            // 8. Selective pre-roll <video> ad guard: skips ONLY confirmed ad videos (never touches HLS/movie streams)
+            function checkAndSkipAdVideo(video) {
+                if (!video || video.tagName !== 'VIDEO') return;
+                try {
+                    var src = (video.currentSrc || video.getAttribute('src') || video.src || '').toLowerCase();
+                    var inExplicitAdBox = !!(video.closest && video.closest('.ima-ad-container, .vjs-ad-playing, .jw-flag-ads, .fluid_ad_playing, [id*="vast-ad"], [class*="vast-ad"]'));
+                    var isConfirmedAdStream = src && isAdUrl(src);
+                    if (!isConfirmedAdStream && !inExplicitAdBox) return;
+                    // Extra safety: never touch non-ad .m3u8 streams
+                    if (hlsOrSubtitlePattern.test(src) && !adDomainPattern.test(src) && !inExplicitAdBox) return;
+
+                    video.muted = true;
+                    if (isFinite(video.duration) && video.duration > 0 && video.duration < 180) {
+                        video.currentTime = video.duration;
+                    }
+                    video.pause();
+                    video.dispatchEvent(new Event('ended'));
+                } catch (e) {}
+            }
+
+            document.addEventListener('play', function(ev) { checkAndSkipAdVideo(ev.target); }, true);
+            document.addEventListener('loadedmetadata', function(ev) { checkAndSkipAdVideo(ev.target); }, true);
+            document.addEventListener('loadstart', function(ev) { checkAndSkipAdVideo(ev.target); }, true);
+
+            // 9. Block explicit ad-link clicks inside player iframes without ever interfering with Play buttons
+            document.addEventListener('click', function(ev) {
+                try {
+                    var t = ev.target;
+                    while (t && t !== document) {
+                        if (t.tagName === 'BUTTON' || t.tagName === 'VIDEO') return;
+                        if (t.tagName === 'A') {
+                            var href = (t.getAttribute('href') || '').toLowerCase();
+                            if (href && isAdUrl(href) && !trustedPlayerPattern.test(href) && !t.querySelector('video')) {
+                                ev.preventDefault();
+                                ev.stopPropagation();
+                                return false;
+                            }
+                        }
+                        t = t.parentNode;
+                    }
+                } catch (e) {}
+            }, true);
         })();
     """#
 
