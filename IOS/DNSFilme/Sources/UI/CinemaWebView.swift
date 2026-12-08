@@ -264,8 +264,12 @@ struct CinemaWebView: UIViewRepresentable {
             }
 
             // Look up existing compiled rule list in store before recompiling
+            guard let ruleStore = WKContentRuleListStore.default() else {
+                isPreparingContentRules = false
+                flushInitialOrPendingLoad(on: webView, fallbackURL: targetURL, loadInitialIfNeeded: loadInitialIfNeeded)
+                return
+            }
             isPreparingContentRules = true
-            let ruleStore = WKContentRuleListStore.default()
             for legacyId in legacyRuleIdentifiers {
                 ruleStore.removeContentRuleList(forIdentifier: legacyId, completionHandler: nil)
             }
