@@ -26,6 +26,7 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
 struct CinemaWebView: UIViewRepresentable {
 
     @ObservedObject var viewModel: BrowserViewModel
+    fileprivate static var cachedRuleList: WKContentRuleList?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(viewModel: viewModel)
@@ -43,6 +44,9 @@ struct CinemaWebView: UIViewRepresentable {
         let userContentController = WKUserContentController()
         let bridgeHandler = WeakScriptMessageHandler(delegate: context.coordinator)
         userContentController.add(bridgeHandler, name: "dnsMediaBridge")
+        if viewModel.adBlockEnabled, let cached = CinemaWebView.cachedRuleList {
+            userContentController.add(cached)
+        }
         config.userContentController = userContentController
 
         let webView = WKWebView(frame: .zero, configuration: config)
@@ -215,18 +219,41 @@ struct CinemaWebView: UIViewRepresentable {
                 )
             )
 
-            controller.removeAllContentRuleLists()
-
             let targetURL = URL(string: initialURLString) ?? URL(string: AdBlockEngine.homeURLString)
 
-            if adBlockEnabled, let rulesJSON = AdBlockEngine.buildContentBlockerRulesJSON() {
-                WKContentRuleListStore.default().compileContentRuleList(
-                    forIdentifier: contentRuleIdentifier,
-                    encodedContentRuleList: rulesJSON
-                ) { [weak self, weak webView] ruleList, _ in
-                    Task { @MainActor in
-                        if let ruleList, let controller = webView?.configuration.userContentController {
-                            controller.add(ruleList)
+            if !adBlockEnabled {
+                controller.removeAllContentRuleLists()
+                if loadInitialIfNeeded && !hasLoadedInitial {
+                    hasLoadedInitial = true
+                    if let targetURL {
+                        webView.load(URLRequest(url: targetURL))
+                    }
+                }
+                return
+            }
+
+            // If we already have a cached compiled rule list, apply it instantly
+            if let cached = CinemaWebView.cachedRuleList {
+                controller.removeAllContentRuleLists()
+                controller.add(cached)
+                if loadInitialIfNeeded && !hasLoadedInitial {
+                    hasLoadedInitial = true
+                    if let targetURL {
+                        webView.load(URLRequest(url: targetURL))
+                    }
+                }
+                return
+            }
+
+            // Look up existing compiled rule list in store before recompiling
+            WKContentRuleListStore.default().lookUpContentRuleList(forIdentifier: contentRuleIdentifier) { [weak self, weak webView] existingList, _ in
+                Task { @MainActor in
+                    if let existingList = existingList {
+                        print("[DNS FILME AdBlock] WKContentRuleList carregada do cache persistente com sucesso.")
+                        CinemaWebView.cachedRuleList = existingList
+                        if let controller = webView?.configuration.userContentController {
+                            controller.removeAllContentRuleLists()
+                            controller.add(existingList)
                         }
                         if loadInitialIfNeeded, let self, let webView, !self.hasLoadedInitial {
                             self.hasLoadedInitial = true
@@ -234,12 +261,42 @@ struct CinemaWebView: UIViewRepresentable {
                                 webView.load(URLRequest(url: targetURL))
                             }
                         }
+                        return
                     }
-                }
-            } else if loadInitialIfNeeded, !hasLoadedInitial {
-                hasLoadedInitial = true
-                if let targetURL {
-                    webView.load(URLRequest(url: targetURL))
+
+                    // Compile rule list once and cache
+                    if let rulesJSON = AdBlockEngine.buildContentBlockerRulesJSON() {
+                        print("[DNS FILME AdBlock] Iniciando compilação nativa de regras WKContentRuleList...")
+                        WKContentRuleListStore.default().compileContentRuleList(
+                            forIdentifier: self?.contentRuleIdentifier ?? "dns_filme_adblock_rules_v1",
+                            encodedContentRuleList: rulesJSON
+                        ) { [weak self, weak webView] compiledList, compileError in
+                            Task { @MainActor in
+                                if let compileError = compileError {
+                                    print("[DNS FILME AdBlock] ERRO ao compilar WKContentRuleList: \(compileError.localizedDescription)")
+                                }
+                                if let compiledList = compiledList {
+                                    print("[DNS FILME AdBlock] WKContentRuleList compilada e vinculada com sucesso!")
+                                    CinemaWebView.cachedRuleList = compiledList
+                                    if let controller = webView?.configuration.userContentController {
+                                        controller.removeAllContentRuleLists()
+                                        controller.add(compiledList)
+                                    }
+                                }
+                                if loadInitialIfNeeded, let self, let webView, !self.hasLoadedInitial {
+                                    self.hasLoadedInitial = true
+                                    if let targetURL {
+                                        webView.load(URLRequest(url: targetURL))
+                                    }
+                                }
+                            }
+                        }
+                    } else if loadInitialIfNeeded, let self, let webView, !self.hasLoadedInitial {
+                        self.hasLoadedInitial = true
+                        if let targetURL {
+                            webView.load(URLRequest(url: targetURL))
+                        }
+                    }
                 }
             }
         }
@@ -418,10 +475,28 @@ struct CinemaWebView: UIViewRepresentable {
             }
 
             let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
-            if !isMainFrame && viewModel.adBlockEnabled && AdBlockEngine.shouldBlockRequest(targetURL.absoluteString) {
-                viewModel.onAdBlocked(showNotice: false, noticeText: nil)
+
+            if viewModel.adBlockEnabled && AdBlockEngine.shouldBlockRequest(targetURL.absoluteString) {
+                print("[DNS FILME AdBlock] Requisição/URL de anúncio bloqueada: \(targetURL.absoluteString)")
+                viewModel.onAdBlocked(showNotice: isMainFrame, noticeText: isMainFrame ? "Anúncio ou redirecionamento bloqueado" : nil)
                 decisionHandler(.cancel)
                 return
+            }
+
+            if navigationAction.targetFrame == nil {
+                if viewModel.adBlockEnabled {
+                    let targetHost = targetURL.host.map { AdBlockEngine.normalizeHost($0) }
+                    let isAllowed = AdBlockEngine.isSiteDomain(targetHost) || AdBlockEngine.isTrustedMediaHost(targetHost)
+                    if isAllowed {
+                        print("[DNS FILME AdBlock] Link target=_blank permitido e carregado na mesma janela: \(targetURL.absoluteString)")
+                        webView.load(navigationAction.request)
+                    } else {
+                        print("[DNS FILME AdBlock] Tentativa de nova janela externa bloqueada: \(targetURL.absoluteString)")
+                        viewModel.onAdBlocked(showNotice: true, noticeText: "Pop-up externo bloqueado")
+                    }
+                    decisionHandler(.cancel)
+                    return
+                }
             }
 
             let hasUserGesture = navigationAction.navigationType == .linkActivated ||
@@ -438,8 +513,9 @@ struct CinemaWebView: UIViewRepresentable {
             switch decision {
             case .allow:
                 decisionHandler(.allow)
-            case .block:
-                viewModel.onAdBlocked(showNotice: true, noticeText: "Pop-up ou anúncio bloqueado")
+            case .block(let reason):
+                print("[DNS FILME AdBlock] Navegação bloqueada (\(reason)): \(targetURL.absoluteString)")
+                viewModel.onAdBlocked(showNotice: isMainFrame, noticeText: isMainFrame ? reason : nil)
                 decisionHandler(.cancel)
             }
         }
@@ -489,13 +565,30 @@ struct CinemaWebView: UIViewRepresentable {
                 }
 
                 if viewModel.adBlockEnabled {
-                    viewModel.onAdBlocked(showNotice: true, noticeText: "Pop-up ou anúncio bloqueado")
+                    if AdBlockEngine.shouldBlockRequest(targetURL.absoluteString) {
+                        print("[DNS FILME AdBlock] Pop-up de anúncio bloqueado em createWebViewWith: \(targetURL.absoluteString)")
+                        viewModel.onAdBlocked(showNotice: true, noticeText: "Pop-up de anúncio bloqueado")
+                        return nil
+                    }
+
+                    let targetHost = targetURL.host.map { AdBlockEngine.normalizeHost($0) }
+                    let isAllowed = AdBlockEngine.isSiteDomain(targetHost) || AdBlockEngine.isTrustedMediaHost(targetHost)
+                    if isAllowed {
+                        print("[DNS FILME AdBlock] Pop-up de link interno/mídia redirecionado para a mesma janela: \(targetURL.absoluteString)")
+                        webView.load(navigationAction.request)
+                        return nil
+                    }
+
+                    print("[DNS FILME AdBlock] Pop-up externo bloqueado em createWebViewWith: \(targetURL.absoluteString)")
+                    viewModel.onAdBlocked(showNotice: true, noticeText: "Pop-up externo bloqueado")
                     return nil
                 }
 
                 if navigationAction.targetFrame == nil {
                     webView.load(navigationAction.request)
                 }
+            } else if viewModel.adBlockEnabled {
+                viewModel.onAdBlocked(showNotice: false, noticeText: nil)
             }
             return nil
         }

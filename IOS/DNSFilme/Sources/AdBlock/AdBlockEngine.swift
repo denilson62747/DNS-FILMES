@@ -179,7 +179,7 @@ enum AdBlockEngine {
         "pixelmeshweb.com",
         "chillbet.com",
         "chillbet.bet",
-        "chillbet",
+        "chillbet.net",
         // Betting / Casino / Common Brazilian spam redirects
         "betano.com",
         "bet365.com",
@@ -215,12 +215,12 @@ enum AdBlockEngine {
     ]
 
     private static let adPathRegex = try? NSRegularExpression(
-        pattern: "(/ads?/|/adserver|/adunit|/popunder|/popup[-_]?ad|/banners?/|/sponsor|/prebid|pagead|vast\\.xml|vpaid|googlesyndication|doubleclick|popads|popcash|adsterra|propeller|exoclick|clickadu|monetag|histats\\.com|whos\\.amung\\.us)",
+        pattern: "(/ads?/|/adserver|/adunit|/popunder|/popup[-_]?ad|/banners?/|/sponsor|/prebid|pagead|vast\\.xml|vpaid|googlesyndication|doubleclick|popads|popcash|adsterra|propeller|exoclick|clickadu|monetag|histats\\.com|whos\\.amung\\.us|srv\\d+\\.com|pixelmesh|chillbet)",
         options: [.caseInsensitive]
     )
 
     private static let adHostKeywordRegex = try? NSRegularExpression(
-        pattern: "(^|\\.)(ads?|adserv|adserver|adservice|pop|popunder|popup|tracker|tracking|analytics|telemetry|banner|banners|promo|affiliates?|clicktrack|retarget|syndication)\\.",
+        pattern: "(^|\\.)(ads?|adserv|adserver|adservice|pop|popunder|popup|tracker|tracking|analytics|telemetry|banner|banners|promo|affiliates?|clicktrack|retarget|syndication|srv[0-9]+|chillbet.*|pixelmesh.*|trafficjunky|trafficstars|onclick)\\.",
         options: [.caseInsensitive]
     )
 
@@ -316,22 +316,24 @@ enum AdBlockEngine {
     }
 
     /// Compiles native WebKit WKContentRuleList JSON rules for blocking ad networks & cosmetic ad containers.
-    /// Note: WebKit's Content Blocker DFA compiler does not support regex alternation (`|`),
-    /// so domain blocking uses `if-domain` and explicit ad paths are split into separate rules.
+    /// Uses native WebKit url-filter matching so all 130+ ad and tracker domains are blocked at the WebKit C++ network layer.
     static func buildContentBlockerRulesJSON() -> String? {
         var rules: [[String: Any]] = []
 
-        // 1. Block known third-party ad & tracker domains at the WebKit C++ network layer
-        rules.append([
-            "trigger": [
-                "url-filter": "^https?://",
-                "if-domain": blockedDomains.map { "*\($0)" },
-                "load-type": ["third-party"],
-            ],
-            "action": [
-                "type": "block"
-            ]
-        ])
+        // 1. Block known ad and tracking domains directly by resource URL
+        for domain in blockedDomains {
+            let trimmed = domain.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed.contains(".") else { continue }
+            let escaped = NSRegularExpression.escapedPattern(for: trimmed)
+            rules.append([
+                "trigger": [
+                    "url-filter": "^https?://([a-zA-Z0-9-]+\\.)*\(escaped)(/|:|$)"
+                ],
+                "action": [
+                    "type": "block"
+                ]
+            ])
+        }
 
         // 2. Block explicit ad paths unless on primary site domains
         let explicitAdPathFilters = [
@@ -343,7 +345,7 @@ enum AdBlockEngine {
             "^https?://.*/banners?/",
             "^https?://.*/prebid/",
         ]
-        let siteWhitelist = primarySiteDomains.map { "*\($0)" }
+        let siteWhitelist = Array(primarySiteDomains)
         for pathFilter in explicitAdPathFilters {
             rules.append([
                 "trigger": [
@@ -388,6 +390,9 @@ enum AdBlockEngine {
             "[class*=\"brazino\"]",
             "[class*=\"banner\"]",
             "[id*=\"banner\"]",
+            "[class*=\"pub_\"]",
+            "[class*=\"advert\"]",
+            "[id*=\"advert\"]",
             "[data-ad-slot]",
             "[data-google-query-id]",
             "iframe[src*=\"doubleclick\"]",
@@ -396,6 +401,10 @@ enum AdBlockEngine {
             "iframe[src*=\"popads\"]",
             "iframe[src*=\"exoclick\"]",
             "iframe[src*=\"propeller\"]",
+            "iframe[src*=\"highperformanceformat\"]",
+            "iframe[src*=\"topcreativeformat\"]",
+            "iframe[src*=\"srv224\"]",
+            "iframe[src*=\"pixelmesh\"]",
             "a[href*=\"betano\"]",
             "a[href*=\"bet365\"]",
             "a[href*=\"1xbet\"]",
@@ -403,7 +412,11 @@ enum AdBlockEngine {
             "a[href*=\"pixbet\"]",
             "a[href*=\"estrelabet\"]",
             "a[href*=\"brazino\"]",
-            "a[href*=\"chillbet\"]"
+            "a[href*=\"chillbet\"]",
+            "a[href*=\"srv224\"]",
+            "a[href*=\"pixelmesh\"]",
+            "div[style*=\"z-index: 2147483647\"]",
+            "div[style*=\"z-index:999999\"]"
         ].joined(separator: ", ")
 
         rules.append([
@@ -423,7 +436,7 @@ enum AdBlockEngine {
         return json
     }
 
-    private static func normalizeHost(_ host: String) -> String {
+    static func normalizeHost(_ host: String) -> String {
         let lower = host.lowercased()
         if lower.hasPrefix("www.") {
             return String(lower.dropFirst(4))

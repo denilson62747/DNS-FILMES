@@ -4,76 +4,44 @@ enum PageInjectionScripts {
 
     static let adRemovalScript: String = #"""
         (function() {
-            if (window.__pobreflixAdShieldActive) return;
-            window.__pobreflixAdShieldActive = true;
-
             try {
-                window.open = function() { return null; };
-                Object.defineProperty(window, 'open', {
-                    value: function() { return null; },
-                    writable: false,
-                    configurable: false
-                });
+                var noop = function() { return null; };
+                window.open = noop;
+                if (Object.defineProperty) {
+                    Object.defineProperty(window, 'open', {
+                        value: noop,
+                        writable: false,
+                        configurable: true
+                    });
+                }
             } catch (e) {}
 
             var styleId = '__pobreflix_ad_shield_css';
-            if (!document.getElementById(styleId)) {
+            function injectStyle() {
+                if (document.getElementById(styleId)) return true;
+                var target = document.head || document.documentElement;
+                if (!target) return false;
                 var style = document.createElement('style');
                 style.id = styleId;
                 style.textContent = `
-                    ins.adsbygoogle,
-                    .adsbygoogle,
-                    [id^="google_ads"],
-                    [id^="div-gpt-ad"],
-                    [class*="ad-banner"],
-                    [class*="ad_banner"],
-                    [id*="ad-banner"],
-                    [id*="ad_banner"],
-                    [class*="banner-ad"],
-                    [class*="banner_ad"],
-                    [class*="adsbox"],
-                    [class*="ad-container"],
-                    [class*="ad_container"],
-                    [id*="ad-container"],
-                    [class*="popunder"],
-                    [id*="popunder"],
-                    [class*="popup-ad"],
-                    [id*="popup-ad"],
-                    [class*="floating-ad"],
-                    [class*="sticky-ad"],
-                    [class*="chillbet"],
-                    [class*="betano"],
-                    [class*="bet365"],
-                    [class*="1xbet"],
-                    [class*="blaze"],
-                    [class*="pixbet"],
-                    [class*="estrelabet"],
-                    [class*="brazino"],
-                    [class*="banner"],
-                    [id*="banner"],
-                    [class*="pub_"],
-                    [class*="advert"],
-                    [id*="advert"],
-                    [data-ad-slot],
-                    [data-google-query-id],
-                    iframe[src*="doubleclick"],
-                    iframe[src*="googlesyndication"],
-                    iframe[src*="adsterra"],
-                    iframe[src*="popads"],
-                    iframe[src*="exoclick"],
-                    iframe[src*="propeller"],
-                    iframe[src*="highperformanceformat"],
-                    iframe[src*="topcreativeformat"],
-                    a[href*="betano"],
-                    a[href*="bet365"],
-                    a[href*="1xbet"],
-                    a[href*="blaze"],
-                    a[href*="pixbet"],
-                    a[href*="estrelabet"],
-                    a[href*="brazino"],
-                    a[href*="chillbet"],
-                    div[style*="z-index: 2147483647"],
-                    div[style*="z-index:999999"] {
+                    ins.adsbygoogle, .adsbygoogle, [id^="google_ads"], [id^="div-gpt-ad"],
+                    [class*="ad-banner"], [class*="ad_banner"], [id*="ad-banner"], [id*="ad_banner"],
+                    [class*="banner-ad"], [class*="banner_ad"], [class*="adsbox"],
+                    [class*="ad-container"], [class*="ad_container"], [id*="ad-container"],
+                    [class*="popunder"], [id*="popunder"], [class*="popup-ad"], [id*="popup-ad"],
+                    [class*="floating-ad"], [class*="sticky-ad"], [class*="chillbet"],
+                    [class*="betano"], [class*="bet365"], [class*="1xbet"], [class*="blaze"],
+                    [class*="pixbet"], [class*="estrelabet"], [class*="brazino"], [class*="banner"],
+                    [id*="banner"], [class*="pub_"], [class*="advert"], [id*="advert"],
+                    [data-ad-slot], [data-google-query-id],
+                    iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[src*="adsterra"],
+                    iframe[src*="popads"], iframe[src*="exoclick"], iframe[src*="propeller"],
+                    iframe[src*="highperformanceformat"], iframe[src*="topcreativeformat"],
+                    iframe[src*="srv224"], iframe[src*="pixelmesh"],
+                    a[href*="betano"], a[href*="bet365"], a[href*="1xbet"], a[href*="blaze"],
+                    a[href*="pixbet"], a[href*="estrelabet"], a[href*="brazino"], a[href*="chillbet"],
+                    a[href*="srv224"], a[href*="pixelmesh"],
+                    div[style*="z-index: 2147483647"], div[style*="z-index:999999"] {
                         display: none !important;
                         visibility: hidden !important;
                         height: 0 !important;
@@ -82,14 +50,37 @@ enum PageInjectionScripts {
                         pointer-events: none !important;
                     }
                 `;
-                (document.head || document.documentElement).appendChild(style);
+                target.appendChild(style);
+                return true;
             }
+
+            if (!injectStyle()) {
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', injectStyle);
+                }
+            }
+
+            var adPattern = /(srv\d+\.com|pixelmesh|chillbet|highperformanceformat|topcreativeformat|monetag|adsterra|exoclick|propeller|popads|popcash|betano|bet365|1xbet|blaze|pixbet|estrelabet|brazino)/i;
 
             function cleanSuspiciousNodes() {
                 try {
+                    injectStyle();
+                    var iframes = document.querySelectorAll('iframe');
+                    for (var k = 0; k < iframes.length; k++) {
+                        var ifr = iframes[k];
+                        var isrc = (ifr.getAttribute('src') || ifr.getAttribute('data-src') || '').toLowerCase();
+                        if (isrc && adPattern.test(isrc)) {
+                            ifr.style.setProperty('display', 'none', 'important');
+                            ifr.style.setProperty('pointer-events', 'none', 'important');
+                            if (ifr.parentNode) {
+                                ifr.parentNode.removeChild(ifr);
+                            }
+                        }
+                    }
+
                     var vw = window.innerWidth || 360;
                     var vh = window.innerHeight || 640;
-                    var candidates = document.querySelectorAll('div, section, aside, a, iframe');
+                    var candidates = document.querySelectorAll('div, section, aside, a');
                     for (var i = 0; i < candidates.length; i++) {
                         var el = candidates[i];
                         if (!el || el.tagName === 'VIDEO') continue;
@@ -100,8 +91,8 @@ enum PageInjectionScripts {
 
                         var looksLikePlayer = cls.includes('player') || cls.includes('video') || id.includes('player') || id.includes('video');
                         if (!looksLikePlayer) {
-                            if (/(^|[-_ ])(ads?|banner|popunder|popup-ad|sponsor|propaganda|anuncio|anuncios)([-_ ]|$)/.test(cls) ||
-                                /(^|[-_ ])(ads?|banner|popunder|popup-ad|sponsor|propaganda|anuncio|anuncios)([-_ ]|$)/.test(id)) {
+                            if (/(^|[-_ ])(ads?|banner|popunder|popup-ad|sponsor|propaganda|anuncio|anuncios|chillbet)([-_ ]|$)/.test(cls) ||
+                                /(^|[-_ ])(ads?|banner|popunder|popup-ad|sponsor|propaganda|anuncio|anuncios|chillbet)([-_ ]|$)/.test(id)) {
                                 el.style.setProperty('display', 'none', 'important');
                                 continue;
                             }
@@ -128,7 +119,7 @@ enum PageInjectionScripts {
                         var a = links[j];
                         var href = (a.getAttribute('href') || '').toLowerCase();
                         if (href && !href.includes('pobreflix') && !href.startsWith('#') && !href.startsWith('/')) {
-                            if (/(bet|casino|tigre|tigrinho|ads|track|click|promo|aff|short|ouo)/.test(href)) {
+                            if (adPattern.test(href) || /(bet|casino|tigre|tigrinho|ads|track|click|promo|aff|short|ouo)/.test(href)) {
                                 a.style.setProperty('display', 'none', 'important');
                             }
                         }
@@ -136,31 +127,44 @@ enum PageInjectionScripts {
                 } catch (e) {}
             }
 
-            document.addEventListener('click', function(ev) {
-                var target = ev.target;
-                while (target && target !== document) {
-                    if (target.tagName === 'A') {
-                        var href = (target.getAttribute('href') || '').toLowerCase();
-                        if (href && /(betano|bet365|1xbet|blaze|pixbet|popads|adsterra|propeller|exoclick|clickadu|monetag)/.test(href)) {
-                            ev.preventDefault();
-                            ev.stopPropagation();
-                            return false;
+            if (!window.__dnsClickTrapAttached) {
+                window.__dnsClickTrapAttached = true;
+                document.addEventListener('click', function(ev) {
+                    var target = ev.target;
+                    while (target && target !== document) {
+                        if (target.tagName === 'A') {
+                            var href = (target.getAttribute('href') || '').toLowerCase();
+                            if (href && adPattern.test(href)) {
+                                ev.preventDefault();
+                                ev.stopPropagation();
+                                return false;
+                            }
                         }
+                        target = target.parentNode;
                     }
-                    target = target.parentNode;
-                }
-            }, true);
+                }, true);
+            }
 
             cleanSuspiciousNodes();
-            if (typeof MutationObserver !== 'undefined') {
-                var observer = new MutationObserver(function() {
-                    cleanSuspiciousNodes();
-                });
-                observer.observe(document.documentElement || document.body, {
-                    childList: true,
-                    subtree: true
-                });
+
+            function initObserver() {
+                var root = document.documentElement || document.body;
+                if (!root) {
+                    if (document.readyState === 'loading') {
+                        document.addEventListener('DOMContentLoaded', initObserver);
+                    }
+                    return;
+                }
+                if (typeof MutationObserver !== 'undefined' && !window.__dnsAdRemovalObserverActive) {
+                    window.__dnsAdRemovalObserverActive = true;
+                    var observer = new MutationObserver(function() {
+                        cleanSuspiciousNodes();
+                    });
+                    observer.observe(root, { childList: true, subtree: true });
+                }
             }
+
+            initObserver();
         })();
     """#
 
