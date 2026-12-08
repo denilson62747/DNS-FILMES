@@ -32,7 +32,7 @@ function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
 }
 
 const AD_DOMAINS_REGEX =
-  /(betano|bet365|1xbet|blaze\.com|pixbet|estrelabet|brazino|adsterra|exoclick|popads|propellerads|doubleclick|googlesyndication|highperformanceformat|topcreativeformat)/i;
+  /(betano|bet365|1xbet|blaze\.com|pixbet|estrelabet|brazino|adsterra|exoclick|popads|propellerads|doubleclick|googlesyndication|highperformanceformat|topcreativeformat|pixelmeshweb|pixelmesh|click\?pid=|offer_id=)/i;
 
 const INSTAGRAM_URL = 'https://www.instagram.com/denilson_13sp/';
 const TAGLINE_NEW =
@@ -463,6 +463,22 @@ export async function handleCinemaProxyRequest(
             return null;
           };
         } catch (e) {}
+
+        // Intercept ad links and redirects
+        document.addEventListener('click', function(e) {
+          var target = e.target.closest('a');
+          if (target && target.href) {
+            var href = target.href.toLowerCase();
+            if (/pixelmeshweb|pixelmesh|click\?pid=|offer_id=|adsterra|exoclick|popads|propeller|betano|bet365|1xbet|blaze|pixbet/.test(href)) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ type: 'denflix:blockedPopup' }, '*');
+              }
+              return false;
+            }
+          }
+        }, true);
 
         // 2. Remove clickjack transparent overlays & popunder ad elements
         function cleanSuspiciousNodes() {
