@@ -92,6 +92,7 @@ struct CinemaWebView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        coordinator.teardown()
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "dnsMediaBridge")
     }
 
@@ -111,13 +112,8 @@ struct CinemaWebView: UIViewRepresentable {
         private var hasLoadedInitial = false
         private var isPreparingContentRules = false
         private var pendingLoadURL: URL?
-        private let contentRuleIdentifier = "dns_filme_adblock_rules_v5"
-        private let legacyRuleIdentifiers = [
-            "dns_filme_adblock_rules_v1",
-            "dns_filme_adblock_rules_v2",
-            "dns_filme_adblock_rules_v3",
-            "dns_filme_adblock_rules_v4"
-        ]
+        private var rulePrepTimeoutTask: Task<Void, Never>?
+        private let contentRuleIdentifier = "dns_filme_adblock_rules_v6"
 
         init(viewModel: BrowserViewModel) {
             self.viewModel = viewModel
@@ -129,6 +125,12 @@ struct CinemaWebView: UIViewRepresentable {
                     self?.handle(command)
                 }
                 .store(in: &cancellables)
+        }
+
+        func teardown() {
+            rulePrepTimeoutTask?.cancel()
+            rulePrepTimeoutTask = nil
+            observations.removeAll()
         }
 
         func attach(to webView: WKWebView) {
@@ -270,14 +272,19 @@ struct CinemaWebView: UIViewRepresentable {
                 return
             }
             isPreparingContentRules = true
-            for legacyId in legacyRuleIdentifiers {
-                ruleStore.removeContentRuleList(forIdentifier: legacyId, completionHandler: nil)
-            }
             let activeRuleId = contentRuleIdentifier
+            rulePrepTimeoutTask?.cancel()
+            rulePrepTimeoutTask = Task { @MainActor [weak self, weak webView] in
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled, let self, self.isPreparingContentRules else { return }
+                self.isPreparingContentRules = false
+                self.flushInitialOrPendingLoad(on: webView, fallbackURL: targetURL, loadInitialIfNeeded: loadInitialIfNeeded)
+            }
             ruleStore.lookUpContentRuleList(forIdentifier: activeRuleId) { [weak self, weak webView] existingList, _ in
                 Task { @MainActor in
                     if let existingList = existingList {
                         print("[DNS FILME AdBlock] WKContentRuleList carregada do cache persistente com sucesso.")
+                        self?.rulePrepTimeoutTask?.cancel()
                         CinemaWebView.cachedRuleList = existingList
                         if let controller = webView?.configuration.userContentController {
                             controller.removeAllContentRuleLists()
@@ -296,6 +303,7 @@ struct CinemaWebView: UIViewRepresentable {
                             encodedContentRuleList: rulesJSON
                         ) { [weak self, weak webView] compiledList, compileError in
                             Task { @MainActor in
+                                self?.rulePrepTimeoutTask?.cancel()
                                 if let compileError = compileError {
                                     print("[DNS FILME AdBlock] ERRO ao compilar WKContentRuleList: \(compileError.localizedDescription)")
                                 }
@@ -312,6 +320,7 @@ struct CinemaWebView: UIViewRepresentable {
                             }
                         }
                     } else {
+                        self?.rulePrepTimeoutTask?.cancel()
                         self?.isPreparingContentRules = false
                         self?.flushInitialOrPendingLoad(on: webView, fallbackURL: targetURL, loadInitialIfNeeded: loadInitialIfNeeded)
                     }

@@ -383,20 +383,90 @@ enum AdBlockEngine {
         return .allow
     }
 
-    /// Compiles native WebKit WKContentRuleList JSON rules for blocking ad networks & cosmetic ad containers.
-    /// IMPORTANT: WebKit URLFilterParser strictly forbids alternation (`|`) and non-trailing `$` inside groups.
-    /// Every url-filter below uses WebKit-compliant DFA regex syntax only so compilation succeeds reliably on iOS.
+    /// Compiles native WebKit WKContentRuleList JSON rules for blocking video-ad networks & cosmetic ad containers.
+    /// IMPORTANT: WebKit DFACombiner suffers exponential state/memory explosion if hundreds of rules use nested quantifiers
+    /// like `([a-z0-9-]+\\.)*` or `^https?://.*`. Keep WebKit rules focused on core video-ad/VAST/popunder hosts using
+    /// non-nested patterns so compilation finishes in a few milliseconds without crashing on device.
+    static let contentBlockerCoreDomains: [String] = [
+        "imasdk.googleapis.com",
+        "securepubads.g.doubleclick.net",
+        "pubads.g.doubleclick.net",
+        "pagead2.googlesyndication.com",
+        "doubleclick.net",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "adservice.google.com",
+        "vast.yandex.ru",
+        "an.yandex.ru",
+        "adx.streamwish.to",
+        "vast.ad-delivery.net",
+        "api.vidplus.io",
+        "engine.videoadex.com",
+        "vidcrunch.com",
+        "springserve.com",
+        "spotxchange.com",
+        "vidroll.io",
+        "connatix.com",
+        "lkqd.net",
+        "vidoomy.com",
+        "aniview.com",
+        "primis.tech",
+        "bidgear.com",
+        "pubfuture.com",
+        "anyclip.com",
+        "adkernel.com",
+        "admixer.net",
+        "152media.com",
+        "vlitag.com",
+        "adtelligent.com",
+        "servebom.com",
+        "theadx.com",
+        "exoclick.com",
+        "exosrv.com",
+        "realsrv.com",
+        "tsyndicate.com",
+        "magsrv.com",
+        "pemsrv.com",
+        "popads.net",
+        "popcash.net",
+        "propellerads.com",
+        "propellerclick.com",
+        "monetag.com",
+        "acscdn.com",
+        "alwingulla.com",
+        "onclickalgo.com",
+        "adsterra.com",
+        "highperformanceformat.com",
+        "topcreativeformat.com",
+        "profitabledisplaynetwork.com",
+        "effectivegatecpm.com",
+        "juicyads.com",
+        "trafficjunky.net",
+        "trafficstars.com",
+        "hilltopads.net",
+        "clickadu.com",
+        "admaven.com",
+        "ad-maven.com",
+        "adcash.com",
+        "galaksion.com",
+        "evadav.com",
+        "richads.com",
+        "srv224.com",
+        "pixelmeshweb.com",
+        "chillbet.com"
+    ]
+
     static func buildContentBlockerRulesJSON() -> String? {
         var rules: [[String: Any]] = []
 
-        // 1. Block known ad and tracking domains directly by resource URL (valid WebKit syntax, no `|` or `(|$)`)
-        for domain in blockedDomains {
+        // 1. Block core video-ad, VAST, and popunder domains using flat (non-nested) WebKit DFA filters
+        for domain in contentBlockerCoreDomains {
             let trimmed = domain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !trimmed.isEmpty, trimmed.contains(".") else { continue }
             let escaped = NSRegularExpression.escapedPattern(for: trimmed)
             rules.append([
                 "trigger": [
-                    "url-filter": "^https?://([a-z0-9-]+\\.)*\(escaped)[/:?#]"
+                    "url-filter": "^https?://\(escaped)/"
                 ],
                 "action": [
                     "type": "block"
@@ -404,7 +474,7 @@ enum AdBlockEngine {
             ])
             rules.append([
                 "trigger": [
-                    "url-filter": "^https?://([a-z0-9-]+\\.)*\(escaped)$"
+                    "url-filter": "^https?://[a-z0-9-]+\\.\(escaped)/"
                 ],
                 "action": [
                     "type": "block"
@@ -412,40 +482,25 @@ enum AdBlockEngine {
             ])
         }
 
-        // 2. Block dynamic redirect/betting domains & explicit VAST/VMAP/VPAID/pre-roll endpoints across ALL frames
+        // 2. Block explicit VAST/VMAP/VPAID/pre-roll endpoints across ALL frames (without `^https?://.*` prefix)
         let videoAdPathFilters = [
-            "^https?://([a-z0-9-]+\\.)*srv[0-9]+\\.com/",
-            "^https?://([a-z0-9-]+\\.)*chillbet[a-z0-9-]*\\.[a-z]+/",
-            "^https?://([a-z0-9-]+\\.)*pixelmesh[a-z0-9-]*\\.[a-z]+/",
-            "^https?://.*vast\\.xml",
-            "^https?://.*vast\\.json",
-            "^https?://.*vmap\\.xml",
-            "^https?://.*vmap\\.json",
-            "^https?://.*vpaid\\.xml",
-            "^https?://.*vpaid\\.js",
-            "^https?://.*/vast/",
-            "^https?://.*/vast\\?",
-            "^https?://.*/vast$",
-            "^https?://.*/vmap/",
-            "^https?://.*/vmap\\?",
-            "^https?://.*/vmap$",
-            "^https?://.*/vpaid/",
-            "^https?://.*/vpaid\\?",
-            "^https?://.*/preroll",
-            "^https?://.*/midroll",
-            "^https?://.*/videoads/",
-            "^https?://.*[?&]preroll=",
-            "^https?://.*[?&]midroll=",
-            "^https?://.*[?&]ad_tag=",
-            "^https?://.*[?&]adtag=",
-            "^https?://.*[?&]vast=",
-            "^https?://.*[?&]vmap=",
-            "^https?://.*[?&]vpaid=",
-            "^https?://.*[?&]videoads=",
-            "^https?://.*imasdk\\.googleapis\\.com/",
-            "^https?://.*securepubads\\.g\\.doubleclick\\.net/",
-            "^https?://.*pubads\\.g\\.doubleclick\\.net/",
-            "^https?://.*pagead2\\.googlesyndication\\.com/"
+            "/vast\\.xml",
+            "/vast\\.json",
+            "/vmap\\.xml",
+            "/vmap\\.json",
+            "/vpaid\\.js",
+            "/vast/",
+            "/vast\\?",
+            "/vmap/",
+            "/vmap\\?",
+            "/preroll",
+            "/midroll",
+            "[?&]preroll=",
+            "[?&]midroll=",
+            "[?&]ad_tag=",
+            "[?&]adtag=",
+            "[?&]vast=",
+            "[?&]vmap="
         ]
         for pathFilter in videoAdPathFilters {
             rules.append([
@@ -460,16 +515,13 @@ enum AdBlockEngine {
 
         // 3. Block explicit ad paths unless on trusted media player domains (prefix `*` matches subdomains too)
         let explicitAdPathFilters = [
-            "^https?://.*/ads/",
-            "^https?://.*/ad/",
-            "^https?://.*/adserver/",
-            "^https?://.*/adunit/",
-            "^https?://.*/popunder/",
-            "^https?://.*/popup-ad/",
-            "^https?://.*/popup_ad/",
-            "^https?://.*/banners/",
-            "^https?://.*/banner/",
-            "^https?://.*/prebid/"
+            "/ads/",
+            "/adserver/",
+            "/adunit/",
+            "/popunder/",
+            "/popup-ad/",
+            "/popup_ad/",
+            "/prebid/"
         ]
         let mediaWhitelist = trustedMediaHosts
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
