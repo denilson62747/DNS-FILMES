@@ -59,6 +59,7 @@ fun CinemaWebView(
     onShowNotice: (String) -> Unit,
     onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -> Unit,
     onExitFullscreen: () -> Unit,
+    onRecordWatchTime: (Int, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -106,6 +107,14 @@ fun CinemaWebView(
                 setSupportMultipleWindows(true)
                 userAgentString = if (desktopModeEnabled) DESKTOP_USER_AGENT else MOBILE_USER_AGENT
             }
+
+            class WatchTimeBridge {
+                @android.webkit.JavascriptInterface
+                fun recordWatchTime(seconds: Int, isSeries: Boolean) {
+                    onRecordWatchTime(seconds, isSeries)
+                }
+            }
+            addJavascriptInterface(WatchTimeBridge(), "AndroidWatchBridge")
 
             webViewClient = object : WebViewClient() {
 

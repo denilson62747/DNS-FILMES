@@ -84,6 +84,19 @@ enum AdBlockEngine {
 
     static let blockedDomains: [String] = [
         // Major ad networks & trackers
+        "imasdk.googleapis.com",
+        "securepubads.g.doubleclick.net",
+        "pubads.g.doubleclick.net",
+        "an.yandex.ru",
+        "vast.yandex.ru",
+        "adx.streamwish.to",
+        "vast.ad-delivery.net",
+        "api.vidplus.io",
+        "engine.videoadex.com",
+        "vidcrunch.com",
+        "springserve.com",
+        "spotxchange.com",
+        "adform.net",
         "doubleclick.net",
         "googlesyndication.com",
         "googleadservices.com",
@@ -230,7 +243,7 @@ enum AdBlockEngine {
     ]
 
     private static let adPathRegex = try? NSRegularExpression(
-        pattern: "(/ads?/|/adserver|/adunit|/popunder|/popup[-_]?ad|/banners?/|/sponsor|/prebid|pagead|vast\\.xml|vpaid|googlesyndication|doubleclick|popads|popcash|adsterra|propeller|exoclick|clickadu|monetag|histats\\.com|whos\\.amung\\.us|srv\\d+\\.com|pixelmesh|chillbet)",
+        pattern: "(/ads?/|/adserver|/adunit|/popunder|/popup[-_]?ad|/banners?/|/sponsor|/prebid|pagead|vast|vmap|vpaid|imasdk|preroll|midroll|ad_tag|adtag|videoads|googlesyndication|doubleclick|popads|popcash|adsterra|propeller|exoclick|clickadu|monetag|histats\\.com|whos\\.amung\\.us|srv\\d+\\.com|pixelmesh|chillbet)",
         options: [.caseInsensitive]
     )
 
@@ -266,18 +279,14 @@ enum AdBlockEngine {
         let host = normalizeHost(rawHost)
         let path = url.path.lowercased()
 
+        // 1. NEVER block actual video streams / chunks / subtitles / fonts
         if videoStreamExtensions.contains(where: { path.hasSuffix($0) }) {
             return false
         }
 
-        // Never block trusted media player hosts
-        if isTrustedMediaHost(host) {
-            return false
-        }
-
-        let isFirstParty = isSiteDomain(host)
-        if isFirstParty {
-            return false
+        // 2. Block explicit ad paths (including VAST/VMAP/pre-rolls) even if called on player domains
+        if matchesRegex(adPathRegex, in: lower) {
+            return true
         }
 
         if matchesBlockedDomain(host) {
@@ -286,9 +295,16 @@ enum AdBlockEngine {
         if matchesRegex(adHostKeywordRegex, in: host) {
             return true
         }
-        if matchesRegex(adPathRegex, in: lower) {
-            return true
+
+        // 3. Allow trusted media players and first party domains for clean streaming content
+        if isTrustedMediaHost(host) {
+            return false
         }
+        let isFirstParty = isSiteDomain(host)
+        if isFirstParty {
+            return false
+        }
+
         return false
     }
 
@@ -359,7 +375,27 @@ enum AdBlockEngine {
             ])
         }
 
-        // 2. Block explicit ad paths unless on primary site domains
+        // 2. Block explicit video ad, VAST, VMAP, and pre-roll endpoints across ALL frames
+        let videoAdPathFilters = [
+            "^https?://.*(vast|vmap|vpaid)\\.(xml|json)",
+            "^https?://.*/(vast|vmap|vpaid)(/|\\?|&|$)",
+            "^https?://.*(/|\\?|&)(preroll|midroll|ad_tag|adtag|videoads?)=.*",
+            "^https?://.*imasdk\\.googleapis\\.com/.*",
+            "^https?://.*securepubads\\.g\\.doubleclick\\.net/.*",
+            "^https?://.*pagead2\\.googlesyndication\\.com/.*",
+        ]
+        for pathFilter in videoAdPathFilters {
+            rules.append([
+                "trigger": [
+                    "url-filter": pathFilter,
+                ],
+                "action": [
+                    "type": "block"
+                ]
+            ])
+        }
+
+        // 3. Block explicit ad paths unless on media player domains
         let explicitAdPathFilters = [
             "^https?://.*/ads?/",
             "^https?://.*/adserver/",
@@ -382,7 +418,7 @@ enum AdBlockEngine {
             ])
         }
 
-        // 3. Cosmetic CSS hiding rule via WebKit Content Blocker
+        // 4. Cosmetic CSS hiding rule via WebKit Content Blocker
         let cssSelector = [
             "ins.adsbygoogle",
             ".adsbygoogle",

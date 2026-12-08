@@ -179,14 +179,14 @@ object PageInjectionScripts {
             }
             viewport.content = 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes';
 
-            // 2. Inject responsive mobile optimization stylesheet
+            // 2. Inject Netflix-inspired streaming optimization stylesheet
             var styleId = '__pobreflix_mobile_opt_css';
             if (!document.getElementById(styleId)) {
                 var style = document.createElement('style');
                 style.id = styleId;
                 style.textContent = `
                     html, body {
-                        background-color: #000000 !important;
+                        background-color: #080808 !important;
                         color: #ffffff !important;
                         max-width: 100vw !important;
                         overflow-x: hidden !important;
@@ -194,6 +194,7 @@ object PageInjectionScripts {
                         -webkit-tap-highlight-color: transparent !important;
                         scroll-behavior: smooth !important;
                         box-sizing: border-box !important;
+                        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
                     }
                     *, *::before, *::after {
                         box-sizing: border-box !important;
@@ -202,54 +203,211 @@ object PageInjectionScripts {
                         max-width: 100% !important;
                         height: auto;
                     }
-                    img {
-                        border-radius: 8px;
-                    }
-                    iframe {
-                        max-width: 100% !important;
-                    }
-                    /* Make large fixed-width wrappers fluid on mobile with dark streaming surfaces */
                     .container, .wrapper, .content, main, #main, #content, .page, .site-content {
                         max-width: 100% !important;
                         padding-left: 10px !important;
                         padding-right: 10px !important;
-                        background-color: #000000 !important;
+                        background-color: #080808 !important;
                     }
                     header, nav, .header, .navbar, footer, .footer {
-                        background-color: #0a0a0a !important;
+                        background-color: #0c0c0c !important;
+                        border-bottom: 1px solid #1a1a1a !important;
+                    }
+                    /* Section Headers with Netflix Red Indicator */
+                    .items h2, .starring h2, .widget_related h2, #archive-content h2, .content-k h2, header h2 {
+                        font-size: 16px !important;
+                        font-weight: 700 !important;
+                        color: #ffffff !important;
+                        letter-spacing: -0.2px !important;
+                        margin: 20px 4px 8px !important;
+                        display: flex !important;
+                        align-items: center !important;
+                        gap: 8px !important;
+                    }
+                    .items h2::before, .starring h2::before, .widget_related h2::before, #archive-content h2::before, header h2::before {
+                        content: "" !important;
+                        display: inline-block !important;
+                        width: 3.5px !important;
+                        height: 16px !important;
+                        background-color: #E50914 !important;
+                        border-radius: 2px !important;
+                    }
+                    /* Netflix Horizontal Carousels on Home */
+                    .home .items, .items.featured, .slider-movies, .content .items:not(.grid-view) {
+                        display: flex !important;
+                        flex-wrap: nowrap !important;
+                        overflow-x: auto !important;
+                        scroll-snap-type: x mandatory !important;
+                        gap: 12px !important;
+                        padding: 6px 4px 16px !important;
+                        scrollbar-width: none !important;
+                        -webkit-overflow-scrolling: touch !important;
+                    }
+                    .home .items::-webkit-scrollbar, .items.featured::-webkit-scrollbar, .slider-movies::-webkit-scrollbar {
+                        display: none !important;
+                    }
+                    /* Netflix Dark Item Cards */
+                    .home article.item, .items.featured article.item {
+                        flex: 0 0 120px !important;
+                        max-width: 125px !important;
+                        scroll-snap-align: start !important;
+                        background-color: #141414 !important;
+                        border-radius: 10px !important;
+                        overflow: hidden !important;
+                        border: 1px solid #1f1f1f !important;
+                        transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.2s !important;
+                    }
+                    article.item:active {
+                        transform: scale(0.96) !important;
+                    }
+                    article.item .poster img {
+                        border-radius: 9px 9px 0 0 !important;
+                        width: 100% !important;
+                        aspect-ratio: 2 / 3 !important;
+                        object-fit: cover !important;
+                    }
+                    article.item .data h3, article.item .data h3 a {
+                        font-size: 12px !important;
+                        font-weight: 600 !important;
+                        color: #ffffff !important;
+                        padding: 6px 8px 2px !important;
+                        white-space: nowrap !important;
+                        overflow: hidden !important;
+                        text-overflow: ellipsis !important;
+                        display: block !important;
+                    }
+                    article.item .data span {
+                        font-size: 10px !important;
+                        color: #808080 !important;
+                        padding: 0 8px 6px !important;
+                        display: block !important;
+                    }
+                    /* Catalog & Archive 3-Column Poster Grid */
+                    body.archive .items, body.blog .items, .search-results .items {
+                        display: grid !important;
+                        grid-template-columns: repeat(3, 1fr) !important;
+                        gap: 10px !important;
+                        padding: 8px 2px !important;
+                    }
+                    body.archive article.item, .search-results article.item {
+                        flex: none !important;
+                        max-width: 100% !important;
+                        width: 100% !important;
+                        background-color: #141414 !important;
+                        border-radius: 10px !important;
+                        border: 1px solid #1f1f1f !important;
+                        overflow: hidden !important;
+                    }
+                    /* Cinematic Hero Billboard on Home */
+                    #slider, .slider, .featured, .items_hero {
+                        position: relative !important;
+                        border-radius: 14px !important;
+                        overflow: hidden !important;
+                        margin: 8px 0 16px !important;
+                        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8) !important;
+                        border: 1px solid #1f1f1f !important;
+                    }
+                    /* Server and Audio Selector Pills */
+                    #playeroptions, .dooplay_player_option {
+                        display: flex !important;
+                        flex-wrap: nowrap !important;
+                        overflow-x: auto !important;
+                        gap: 8px !important;
+                        padding: 8px 0 !important;
+                        scrollbar-width: none !important;
+                    }
+                    #playeroptions::-webkit-scrollbar, .dooplay_player_option::-webkit-scrollbar {
+                        display: none !important;
+                    }
+                    #playeroptions li, .dooplay_player_option li {
+                        background: #181818 !important;
+                        color: #cccccc !important;
+                        border: 1px solid #2a2a2a !important;
+                        border-radius: 20px !important;
+                        padding: 8px 14px !important;
+                        font-size: 12px !important;
+                        font-weight: 600 !important;
+                        white-space: nowrap !important;
+                        cursor: pointer !important;
+                        transition: all 0.2s !important;
+                    }
+                    #playeroptions li.active, .dooplay_player_option li.active {
+                        background: #E50914 !important;
+                        color: #ffffff !important;
+                        border-color: #E50914 !important;
+                        box-shadow: 0 2px 10px rgba(229, 9, 20, 0.4) !important;
                     }
                     /* Responsive video player containers */
                     .player, .video-player, .embed-responsive, [class*="player-box"], [id*="player"] {
                         max-width: 100% !important;
                         background-color: #000000 !important;
                     }
-                    /* Comfortable tap targets for mobile navigation & episode buttons */
-                    button, a.btn, .btn, .episode, [class*="ep-"], [class*="server"] {
+                    .playex, .playbox, #playcontainer, .source-box, .pframe {
+                        max-width: 100% !important;
+                        background-color: #000000 !important;
+                    }
+                    .playex iframe, .playbox iframe, #playcontainer iframe, .source-box iframe, .pframe iframe,
+                    iframe[src*="embed"], iframe[src*="player"], iframe[src*="video"], iframe[src*="warez"],
+                    iframe[src*="supervideo"], iframe[src*="stream"], iframe[src*="filemoon"] {
+                        max-width: 100% !important;
+                        width: 100% !important;
+                        aspect-ratio: 16 / 9;
+                        min-height: 220px;
+                        border: none !important;
+                        border-radius: 8px !important;
+                        pointer-events: auto !important;
+                    }
+                    button, a.btn, .btn, .episode, [class*="ep-"], [class*="server"], .dooplay_player_option {
                         min-height: 40px;
+                        border-radius: 8px;
                     }
                     input[type="text"], input[type="search"], select {
-                        font-size: 16px !important;
+                        font-size: 15px !important;
                         max-width: 100% !important;
                         background-color: #141414 !important;
                         color: #ffffff !important;
-                        border-color: #2a2a2a !important;
+                        border: 1px solid #2a2a2a !important;
+                        border-radius: 8px !important;
+                        padding: 8px 12px !important;
                     }
-                    /* Clean dark scrollbar */
+                    /* Clean dark Netflix scrollbar */
                     ::-webkit-scrollbar {
                         width: 4px;
                         height: 4px;
                     }
                     ::-webkit-scrollbar-thumb {
-                        background: rgba(229, 9, 20, 0.7);
+                        background: #E50914;
                         border-radius: 4px;
                     }
                 `;
                 head.appendChild(style);
             }
 
+            function enhanceHeroBanner() {
+                try {
+                    var slider = document.querySelector('#slider, .slider, .featured, .items_hero');
+                    if (slider && !slider.dataset.dnsHeroEnhanced) {
+                        slider.dataset.dnsHeroEnhanced = '1';
+                        var firstItem = slider.querySelector('article.item, .slide, .item');
+                        if (firstItem) {
+                            var btnContainer = document.createElement('div');
+                            btnContainer.className = '__dns_hero_actions';
+                            btnContainer.style.cssText = 'display:flex;gap:10px;margin-top:10px;padding:4px 8px 12px;';
+                            var watchLink = firstItem.querySelector('a');
+                            var href = watchLink ? watchLink.getAttribute('href') : '#';
+                            btnContainer.innerHTML = '<a href="' + href + '" style="background:#FFFFFF;color:#000000;font-weight:700;font-size:13px;padding:7px 16px;border-radius:6px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">▶ Assistir</a>' +
+                                '<a href="' + href + '" style="background:rgba(109,109,110,0.7);color:#FFFFFF;font-weight:600;font-size:13px;padding:7px 14px;border-radius:6px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">ℹ Mais informações</a>';
+                            var targetParent = firstItem.querySelector('.data, .desc') || firstItem;
+                            targetParent.appendChild(btnContainer);
+                        }
+                    }
+                } catch (e) {}
+            }
+
             // 3. Wrap naked wide iframes or fix fixed pixel widths on embeds
             function optimizeEmbeds() {
                 try {
+                    enhanceHeroBanner();
                     var vw = window.innerWidth || document.documentElement.clientWidth || 360;
                     var iframes = document.querySelectorAll('iframe');
                     for (var i = 0; i < iframes.length; i++) {
@@ -268,6 +426,28 @@ object PageInjectionScripts {
 
             optimizeEmbeds();
             window.addEventListener('resize', optimizeEmbeds);
+
+            if (!window.__dnsWatchTrackerAttached) {
+                window.__dnsWatchTrackerAttached = true;
+                setInterval(function() {
+                    try {
+                        var videos = document.querySelectorAll('video');
+                        var isPlaying = false;
+                        for (var i = 0; i < videos.length; i++) {
+                            if (!videos[i].paused && !videos[i].ended && videos[i].currentTime > 0) {
+                                isPlaying = true;
+                                break;
+                            }
+                        }
+                        var isSeries = window.location.href.includes('/episodio/') || window.location.href.includes('/serie/');
+                        if (isPlaying || document.querySelector('.playex iframe, .playbox iframe, #playcontainer iframe, iframe[src*="embed"]')) {
+                            if (window.AndroidWatchBridge && typeof window.AndroidWatchBridge.recordWatchTime === 'function') {
+                                window.AndroidWatchBridge.recordWatchTime(15, isSeries);
+                            }
+                        }
+                    } catch (e) {}
+                }, 15000);
+            }
         })();
     """.trimIndent()
 
@@ -297,7 +477,7 @@ object PageInjectionScripts {
                 if (!str) return str;
                 return str
                     .replace(/pobreflix(\s*tv)?(\.(now|com|tv|biz))?/gi, 'DNS FILME')
-                    .replace(/pobre\s*play/gi, 'DNS PLAY')
+                    .replace(/pobre\s*play/gi, 'DNS FILME')
                     .replace(/(https?:\/\/)?(www\.)?(discord\.gg|discord\.com\/invite)\/[^\s<]+/gi, '@denilson_13sp')
                     .replace(/entre\s+no\s+nosso\s+discord/gi, 'Siga no Instagram @denilson_13sp')
                     .replace(/entre\s+no\s+nosso\s+@denilson_13sp/gi, 'Siga no Instagram @denilson_13sp')
@@ -458,7 +638,7 @@ object PageInjectionScripts {
                         if (/pobreflix|pobre\s*play|pobreplay/i.test(combined) &&
                             (/logo|brand|header|nav|site/i.test(combined) || img.closest('header, nav, .logo, .brand, .navbar'))) {
                             var badge = document.createElement('span');
-                            badge.textContent = /pobre\s*play|pobreplay/i.test(combined) ? 'DNS PLAY' : 'DNS FILME';
+                            badge.textContent = 'DNS FILME';
                             badge.style.color = '#E50914';
                             badge.style.fontWeight = '800';
                             badge.style.fontSize = '20px';

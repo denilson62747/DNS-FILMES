@@ -109,7 +109,7 @@ struct CinemaWebView: UIViewRepresentable {
         private var lastMobileOptState: Bool?
         private var lastPiPState: Bool?
         private var hasLoadedInitial = false
-        private let contentRuleIdentifier = "dns_filme_adblock_rules_v1"
+        private let contentRuleIdentifier = "dns_filme_adblock_rules_v4"
 
         init(viewModel: BrowserViewModel) {
             self.viewModel = viewModel
@@ -180,6 +180,13 @@ struct CinemaWebView: UIViewRepresentable {
             controller.removeAllUserScripts()
 
             if adBlockEnabled {
+                controller.addUserScript(
+                    WKUserScript(
+                        source: PageInjectionScripts.videoAdBlockerScript,
+                        injectionTime: .atDocumentStart,
+                        forMainFrameOnly: false
+                    )
+                )
                 controller.addUserScript(
                     WKUserScript(
                         source: PageInjectionScripts.adRemovalScript,
@@ -403,6 +410,7 @@ struct CinemaWebView: UIViewRepresentable {
 
         private func injectRuntimeScripts(on webView: WKWebView) {
             if viewModel.adBlockEnabled {
+                webView.evaluateJavaScript(PageInjectionScripts.videoAdBlockerScript, completionHandler: nil)
                 webView.evaluateJavaScript(PageInjectionScripts.adRemovalScript, completionHandler: nil)
             }
             if viewModel.mobileOptimizationEnabled {

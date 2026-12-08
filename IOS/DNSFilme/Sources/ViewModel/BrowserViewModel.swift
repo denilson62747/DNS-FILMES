@@ -350,7 +350,7 @@ final class BrowserViewModel: ObservableObject {
             result = regex1.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "DNS FILME")
         }
         if let regex2 = try? NSRegularExpression(pattern: "pobre\\s*play", options: .caseInsensitive) {
-            result = regex2.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "DNS PLAY")
+            result = regex2.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "DNS FILME")
         }
         if let regex3 = try? NSRegularExpression(pattern: "\\bdiscord\\b", options: .caseInsensitive) {
             result = regex3.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "@denilson_13sp")

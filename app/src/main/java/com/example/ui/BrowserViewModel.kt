@@ -15,10 +15,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class BottomTab {
+    HOME,
+    MOVIES,
+    SERIES,
+    BOOKMARKS,
+    PROFILE,
+}
+
 enum class ActiveSheet {
     NONE,
     SHIELD,
     BOOKMARKS,
+    SEARCH,
+    PROFILE,
 }
 
 sealed interface WebViewCommand {
@@ -47,6 +57,11 @@ data class BrowserUiState(
     val desktopModeEnabled: Boolean = false,
     val focusModeEnabled: Boolean = false,
     val bookmarks: List<BookmarkItem> = emptyList(),
+    val searchHistory: List<String> = emptyList(),
+    val moviesWatched: Int = 24,
+    val seriesWatched: Int = 8,
+    val hoursWatched: Int = 142,
+    val selectedTab: BottomTab = BottomTab.HOME,
     val activeSheet: ActiveSheet = ActiveSheet.NONE,
     val statusNotice: String? = null,
     val showInstagramPrompt: Boolean = true,
@@ -102,6 +117,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         desktopModeEnabled = prefs.desktopModeEnabled,
                         totalBlockedCount = prefs.totalBlockedCount,
                         bookmarks = prefs.bookmarks,
+                        searchHistory = prefs.searchHistory,
+                        moviesWatched = prefs.moviesWatched,
+                        seriesWatched = prefs.seriesWatched,
+                        hoursWatched = prefs.hoursWatched,
                     )
                 }
             }
@@ -120,6 +139,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onPageFinished(url: String, canGoBack: Boolean, canGoForward: Boolean) {
+        val detectedTab = when {
+            url.contains("/filmes", ignoreCase = true) -> BottomTab.MOVIES
+            url.contains("/series", ignoreCase = true) -> BottomTab.SERIES
+            url == AdBlockEngine.HOME_URL || url.trimEnd('/') == AdBlockEngine.HOME_URL.trimEnd('/') -> BottomTab.HOME
+            else -> _uiState.value.selectedTab
+        }
         _uiState.update {
             it.copy(
                 currentUrl = url,
@@ -127,6 +152,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 progress = 100,
                 canGoBack = canGoBack,
                 canGoForward = canGoForward,
+                selectedTab = detectedTab,
             )
         }
     }
@@ -145,7 +171,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (raw.isNotBlank() && !raw.startsWith("http")) {
             val sanitized = raw
                 .replace(Regex("pobreflix(\\s*tv)?(\\.(now|com|tv|biz))?", RegexOption.IGNORE_CASE), "DNS FILME")
-                .replace(Regex("pobre\\s*play", RegexOption.IGNORE_CASE), "DNS PLAY")
+                .replace(Regex("pobre\\s*play", RegexOption.IGNORE_CASE), "DNS FILME")
                 .replace(Regex("\\bdiscord\\b", RegexOption.IGNORE_CASE), "@denilson_13sp")
             _uiState.update { it.copy(pageTitle = sanitized) }
         }
@@ -194,7 +220,62 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(activeSheet = ActiveSheet.NONE) }
     }
 
+    fun selectTab(tab: BottomTab) {
+        _uiState.update { it.copy(selectedTab = tab) }
+        when (tab) {
+            BottomTab.HOME -> {
+                closeSheet()
+                navigateHome()
+            }
+            BottomTab.MOVIES -> {
+                closeSheet()
+                openUrl("https://www.pobreflixtv.now/filmes/")
+            }
+            BottomTab.SERIES -> {
+                closeSheet()
+                openUrl("https://www.pobreflixtv.now/series/")
+            }
+            BottomTab.BOOKMARKS -> {
+                openSheet(ActiveSheet.BOOKMARKS)
+            }
+            BottomTab.PROFILE -> {
+                openSheet(ActiveSheet.PROFILE)
+            }
+        }
+    }
+
+    fun executeSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isNotBlank()) {
+            viewModelScope.launch {
+                repository.addSearchHistory(trimmed)
+            }
+            closeSheet()
+            val encoded = runCatching { java.net.URLEncoder.encode(trimmed, "UTF-8") }.getOrDefault(trimmed)
+            openUrl("https://www.pobreflixtv.now/?s=$encoded")
+        }
+    }
+
+    fun removeSearchHistoryItem(query: String) {
+        viewModelScope.launch {
+            repository.removeSearchHistoryItem(query)
+        }
+    }
+
+    fun clearSearchHistory() {
+        viewModelScope.launch {
+            repository.clearSearchHistory()
+        }
+    }
+
+    fun recordWatchTime(seconds: Int, isSeries: Boolean) {
+        viewModelScope.launch {
+            repository.recordWatchProgress(seconds, isSeries)
+        }
+    }
+
     fun navigateHome() {
+        _uiState.update { it.copy(selectedTab = BottomTab.HOME) }
         _commands.tryEmit(WebViewCommand.LoadUrl(AdBlockEngine.HOME_URL))
     }
 

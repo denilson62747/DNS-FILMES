@@ -15,6 +15,7 @@ struct UserPreferences: Equatable {
     var pictureInPictureEnabled: Bool = true
     var totalBlockedCount: Int = 0
     var bookmarks: [BookmarkItem] = []
+    var searchHistory: [String] = []
 }
 
 final class UserPreferencesRepository {
@@ -27,6 +28,7 @@ final class UserPreferencesRepository {
         static let pictureInPictureEnabled = "dns_pip_enabled"
         static let totalBlockedCount = "dns_total_blocked_count"
         static let bookmarksJSON = "dns_bookmarks_json"
+        static let searchHistory = "dns_search_history"
     }
 
     private let defaults: UserDefaults
@@ -43,6 +45,7 @@ final class UserPreferencesRepository {
         let pipEnabled = defaults.object(forKey: Keys.pictureInPictureEnabled) as? Bool ?? true
         let totalBlocked = defaults.integer(forKey: Keys.totalBlockedCount)
         let bookmarks = decodeBookmarks()
+        let searchHistory = defaults.stringArray(forKey: Keys.searchHistory) ?? []
 
         return UserPreferences(
             adBlockEnabled: adBlock,
@@ -51,8 +54,29 @@ final class UserPreferencesRepository {
             desktopModeEnabled: desktopMode,
             pictureInPictureEnabled: pipEnabled,
             totalBlockedCount: totalBlocked,
-            bookmarks: bookmarks
+            bookmarks: bookmarks,
+            searchHistory: searchHistory
         )
+    }
+
+    func addSearchHistory(_ query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var current = defaults.stringArray(forKey: Keys.searchHistory) ?? []
+        current.removeAll { $0.caseInsensitiveCompare(trimmed) == .orderedSame }
+        current.insert(trimmed, at: 0)
+        let limited = Array(current.prefix(12))
+        defaults.set(limited, forKey: Keys.searchHistory)
+    }
+
+    func removeSearchHistoryItem(_ query: String) {
+        var current = defaults.stringArray(forKey: Keys.searchHistory) ?? []
+        current.removeAll { $0.caseInsensitiveCompare(query) == .orderedSame }
+        defaults.set(current, forKey: Keys.searchHistory)
+    }
+
+    func clearSearchHistory() {
+        defaults.removeObject(forKey: Keys.searchHistory)
     }
 
     func setAdBlockEnabled(_ enabled: Bool) {

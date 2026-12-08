@@ -2,6 +2,112 @@ import Foundation
 
 enum PageInjectionScripts {
 
+    static let videoAdBlockerScript: String = #"""
+        (function() {
+            if (window.__dnsVideoAdShieldActive) return;
+            window.__dnsVideoAdShieldActive = true;
+
+            // 1. Mock Google IMA SDK if requested so players skip ads cleanly
+            try {
+                if (!window.google) window.google = {};
+                if (!window.google.ima) {
+                    window.google.ima = {
+                        AdDisplayContainer: function() {
+                            this.initialize = function() {};
+                            this.destroy = function() {};
+                        },
+                        AdsLoader: function() {
+                            var handlers = {};
+                            this.addEventListener = function(evt, handler) { handlers[evt] = handler; };
+                            this.requestAds = function() {
+                                setTimeout(function() {
+                                    if (handlers['adError']) {
+                                        handlers['adError']({
+                                            getError: function() {
+                                                return { getMessage: function() { return 'Ad blocked'; } };
+                                            }
+                                        });
+                                    }
+                                }, 0);
+                            };
+                            this.contentComplete = function() {};
+                            this.destroy = function() {};
+                        },
+                        AdsRequest: function() {},
+                        ViewMode: { NORMAL: 0, FULLSCREEN: 1 },
+                        AdError: { Type: {} },
+                        AdEvent: { Type: {} }
+                    };
+                }
+            } catch (e) {}
+
+            var adPattern = /(vast|vmap|vpaid|preroll|midroll|ad_tag|adtag|adunit|pagead|doubleclick|imasdk|popads|adsterra|exoclick|propeller|monetag|clickadu|juicyads|srv\d+\.com|pixelmesh|chillbet)/i;
+            var mediaExtPattern = /\.(m3u8|mp4|ts|m4s|webm|mpd|vtt|srt)($|\?)/i;
+
+            function isAdUrl(url) {
+                if (!url || typeof url !== 'string') return false;
+                var lower = url.toLowerCase();
+                // Never block real video streaming chunks or playlists
+                if (mediaExtPattern.test(lower)) return false;
+                return adPattern.test(lower);
+            }
+
+            var emptyVastXml = '<?xml version="1.0" encoding="UTF-8"?><VAST version="3.0"/>';
+
+            // 2. Intercept window.fetch for VAST/VMAP ad requests across all frames
+            if (typeof window.fetch === 'function') {
+                var origFetch = window.fetch;
+                window.fetch = function(resource, init) {
+                    var url = (typeof resource === 'string') ? resource : (resource && resource.url ? resource.url : '');
+                    if (isAdUrl(url)) {
+                        return Promise.resolve(new Response(emptyVastXml, {
+                            status: 200,
+                            statusText: 'OK',
+                            headers: { 'Content-Type': 'application/xml' }
+                        }));
+                    }
+                    return origFetch.apply(this, arguments);
+                };
+            }
+
+            // 3. Intercept XMLHttpRequest for VAST/VMAP ad requests across all frames
+            if (typeof window.XMLHttpRequest === 'function') {
+                var OrigXHR = window.XMLHttpRequest;
+                var origOpen = OrigXHR.prototype.open;
+                var origSend = OrigXHR.prototype.send;
+
+                OrigXHR.prototype.open = function(method, url) {
+                    this.__dnsUrl = (typeof url === 'string') ? url : '';
+                    this.__dnsIsAd = isAdUrl(this.__dnsUrl);
+                    return origOpen.apply(this, arguments);
+                };
+
+                OrigXHR.prototype.send = function(body) {
+                    if (this.__dnsIsAd) {
+                        var xhr = this;
+                        setTimeout(function() {
+                            try {
+                                Object.defineProperty(xhr, 'readyState', { value: 4, writable: false });
+                                Object.defineProperty(xhr, 'status', { value: 200, writable: false });
+                                Object.defineProperty(xhr, 'statusText', { value: 'OK', writable: false });
+                                Object.defineProperty(xhr, 'responseText', { value: emptyVastXml, writable: false });
+                                Object.defineProperty(xhr, 'response', { value: emptyVastXml, writable: false });
+                                if (typeof xhr.onreadystatechange === 'function') {
+                                    xhr.onreadystatechange(new Event('readystatechange'));
+                                }
+                                if (typeof xhr.onload === 'function') {
+                                    xhr.onload(new Event('load'));
+                                }
+                            } catch (e) {}
+                        }, 0);
+                        return;
+                    }
+                    return origSend.apply(this, arguments);
+                };
+            }
+        })();
+    """#
+
     static let adRemovalScript: String = #"""
         (function() {
             // Never execute inside player subframes
@@ -173,7 +279,7 @@ enum PageInjectionScripts {
                 style.id = styleId;
                 style.textContent = `
                     html, body {
-                        background-color: #000000 !important;
+                        background-color: #080808 !important;
                         color: #ffffff !important;
                         max-width: 100vw !important;
                         overflow-x: hidden !important;
@@ -181,6 +287,7 @@ enum PageInjectionScripts {
                         -webkit-tap-highlight-color: transparent !important;
                         scroll-behavior: smooth !important;
                         box-sizing: border-box !important;
+                        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
                     }
                     *, *::before, *::after {
                         box-sizing: border-box !important;
@@ -189,22 +296,141 @@ enum PageInjectionScripts {
                         max-width: 100% !important;
                         height: auto;
                     }
-                    img {
-                        border-radius: 8px;
-                    }
-                    iframe {
-                        max-width: 100% !important;
-                    }
                     .container, .wrapper, .content, main, #main, #content, .page, .site-content {
                         max-width: 100% !important;
                         padding-left: 10px !important;
                         padding-right: 10px !important;
-                        background-color: #000000 !important;
+                        background-color: #080808 !important;
                     }
                     header, nav, .header, .navbar, footer, .footer {
-                        background-color: #0a0a0a !important;
+                        background-color: #0c0c0c !important;
+                        border-bottom: 1px solid #1a1a1a !important;
                     }
-                    /* Responsive video player containers matching Android layout */
+                    /* Section Headers with Netflix Red Indicator */
+                    .items h2, .starring h2, .widget_related h2, #archive-content h2, .content-k h2, header h2 {
+                        font-size: 16px !important;
+                        font-weight: 700 !important;
+                        color: #ffffff !important;
+                        letter-spacing: -0.2px !important;
+                        margin: 20px 4px 8px !important;
+                        display: flex !important;
+                        align-items: center !important;
+                        gap: 8px !important;
+                    }
+                    .items h2::before, .starring h2::before, .widget_related h2::before, #archive-content h2::before, header h2::before {
+                        content: "" !important;
+                        display: inline-block !important;
+                        width: 3.5px !important;
+                        height: 16px !important;
+                        background-color: #E50914 !important;
+                        border-radius: 2px !important;
+                    }
+                    /* Netflix Horizontal Carousels on Home */
+                    .home .items, .items.featured, .slider-movies, .content .items:not(.grid-view) {
+                        display: flex !important;
+                        flex-wrap: nowrap !important;
+                        overflow-x: auto !important;
+                        scroll-snap-type: x mandatory !important;
+                        gap: 12px !important;
+                        padding: 6px 4px 16px !important;
+                        scrollbar-width: none !important;
+                        -webkit-overflow-scrolling: touch !important;
+                    }
+                    .home .items::-webkit-scrollbar, .items.featured::-webkit-scrollbar, .slider-movies::-webkit-scrollbar {
+                        display: none !important;
+                    }
+                    /* Netflix Dark Item Cards */
+                    .home article.item, .items.featured article.item {
+                        flex: 0 0 120px !important;
+                        max-width: 125px !important;
+                        scroll-snap-align: start !important;
+                        background-color: #141414 !important;
+                        border-radius: 10px !important;
+                        overflow: hidden !important;
+                        border: 1px solid #1f1f1f !important;
+                        transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.2s !important;
+                    }
+                    article.item:active {
+                        transform: scale(0.96) !important;
+                    }
+                    article.item .poster img {
+                        border-radius: 9px 9px 0 0 !important;
+                        width: 100% !important;
+                        aspect-ratio: 2 / 3 !important;
+                        object-fit: cover !important;
+                    }
+                    article.item .data h3, article.item .data h3 a {
+                        font-size: 12px !important;
+                        font-weight: 600 !important;
+                        color: #ffffff !important;
+                        padding: 6px 8px 2px !important;
+                        white-space: nowrap !important;
+                        overflow: hidden !important;
+                        text-overflow: ellipsis !important;
+                        display: block !important;
+                    }
+                    article.item .data span {
+                        font-size: 10px !important;
+                        color: #808080 !important;
+                        padding: 0 8px 6px !important;
+                        display: block !important;
+                    }
+                    /* Catalog & Archive 3-Column Poster Grid */
+                    body.archive .items, body.blog .items, .search-results .items {
+                        display: grid !important;
+                        grid-template-columns: repeat(3, 1fr) !important;
+                        gap: 10px !important;
+                        padding: 8px 2px !important;
+                    }
+                    body.archive article.item, .search-results article.item {
+                        flex: none !important;
+                        max-width: 100% !important;
+                        width: 100% !important;
+                        background-color: #141414 !important;
+                        border-radius: 10px !important;
+                        border: 1px solid #1f1f1f !important;
+                        overflow: hidden !important;
+                    }
+                    /* Cinematic Hero Billboard on Home */
+                    #slider, .slider, .featured, .items_hero {
+                        position: relative !important;
+                        border-radius: 14px !important;
+                        overflow: hidden !important;
+                        margin: 8px 0 16px !important;
+                        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8) !important;
+                        border: 1px solid #1f1f1f !important;
+                    }
+                    /* Server and Audio Selector Pills */
+                    #playeroptions, .dooplay_player_option {
+                        display: flex !important;
+                        flex-wrap: nowrap !important;
+                        overflow-x: auto !important;
+                        gap: 8px !important;
+                        padding: 8px 0 !important;
+                        scrollbar-width: none !important;
+                    }
+                    #playeroptions::-webkit-scrollbar, .dooplay_player_option::-webkit-scrollbar {
+                        display: none !important;
+                    }
+                    #playeroptions li, .dooplay_player_option li {
+                        background: #181818 !important;
+                        color: #cccccc !important;
+                        border: 1px solid #2a2a2a !important;
+                        border-radius: 20px !important;
+                        padding: 8px 14px !important;
+                        font-size: 12px !important;
+                        font-weight: 600 !important;
+                        white-space: nowrap !important;
+                        cursor: pointer !important;
+                        transition: all 0.2s !important;
+                    }
+                    #playeroptions li.active, .dooplay_player_option li.active {
+                        background: #E50914 !important;
+                        color: #ffffff !important;
+                        border-color: #E50914 !important;
+                        box-shadow: 0 2px 10px rgba(229, 9, 20, 0.4) !important;
+                    }
+                    /* Responsive video player containers */
                     .player, .video-player, .embed-responsive, [class*="player-box"], [id*="player"] {
                         max-width: 100% !important;
                         background-color: #000000 !important;
@@ -219,30 +445,55 @@ enum PageInjectionScripts {
                         max-width: 100% !important;
                         width: 100% !important;
                         aspect-ratio: 16 / 9;
-                        min-height: 230px;
+                        min-height: 220px;
                         border: none !important;
+                        border-radius: 8px !important;
                         pointer-events: auto !important;
                     }
                     button, a.btn, .btn, .episode, [class*="ep-"], [class*="server"], .dooplay_player_option {
                         min-height: 40px;
+                        border-radius: 8px;
                     }
                     input[type="text"], input[type="search"], select {
-                        font-size: 16px !important;
+                        font-size: 15px !important;
                         max-width: 100% !important;
                         background-color: #141414 !important;
                         color: #ffffff !important;
-                        border-color: #2a2a2a !important;
+                        border: 1px solid #2a2a2a !important;
+                        border-radius: 8px !important;
+                        padding: 8px 12px !important;
                     }
                     ::-webkit-scrollbar {
                         width: 4px;
                         height: 4px;
                     }
                     ::-webkit-scrollbar-thumb {
-                        background: rgba(229, 9, 20, 0.7);
+                        background: #E50914;
                         border-radius: 4px;
                     }
                 `;
                 head.appendChild(style);
+            }
+
+            function enhanceHeroBanner() {
+                try {
+                    var slider = document.querySelector('#slider, .slider, .featured, .items_hero');
+                    if (slider && !slider.dataset.dnsHeroEnhanced) {
+                        slider.dataset.dnsHeroEnhanced = '1';
+                        var firstItem = slider.querySelector('article.item, .slide, .item');
+                        if (firstItem) {
+                            var btnContainer = document.createElement('div');
+                            btnContainer.className = '__dns_hero_actions';
+                            btnContainer.style.cssText = 'display:flex;gap:10px;margin-top:10px;padding:4px 8px 12px;';
+                            var watchLink = firstItem.querySelector('a');
+                            var href = watchLink ? watchLink.getAttribute('href') : '#';
+                            btnContainer.innerHTML = '<a href="' + href + '" style="background:#FFFFFF;color:#000000;font-weight:700;font-size:13px;padding:7px 16px;border-radius:6px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">▶ Assistir</a>' +
+                                '<a href="' + href + '" style="background:rgba(109,109,110,0.7);color:#FFFFFF;font-weight:600;font-size:13px;padding:7px 14px;border-radius:6px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">ℹ Mais informações</a>';
+                            var targetParent = firstItem.querySelector('.data, .desc') || firstItem;
+                            targetParent.appendChild(btnContainer);
+                        }
+                    }
+                } catch (e) {}
             }
 
             function optimizeEmbeds() {
@@ -260,7 +511,7 @@ enum PageInjectionScripts {
                             if (!f.style.aspectRatio) {
                                 f.style.aspectRatio = '16 / 9';
                             }
-                            f.style.setProperty('min-height', '230px', 'important');
+                            f.style.setProperty('min-height', '220px', 'important');
                             f.style.setProperty('pointer-events', 'auto', 'important');
                             f.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
                             f.setAttribute('allowfullscreen', 'true');
@@ -271,8 +522,16 @@ enum PageInjectionScripts {
                 } catch (e) {}
             }
 
+            enhanceHeroBanner();
             optimizeEmbeds();
             window.addEventListener('resize', optimizeEmbeds);
+            if (typeof MutationObserver !== 'undefined') {
+                var heroObserver = new MutationObserver(function() {
+                    enhanceHeroBanner();
+                    optimizeEmbeds();
+                });
+                heroObserver.observe(document.documentElement || document.body, { childList: true, subtree: true });
+            }
         })();
     """#
 
@@ -297,7 +556,7 @@ enum PageInjectionScripts {
                 if (!str) return str;
                 return str
                     .replace(/pobreflix(\s*tv)?(\.(now|com|tv|biz))?/gi, 'DNS FILME')
-                    .replace(/pobre\s*play/gi, 'DNS PLAY')
+                    .replace(/pobre\s*play/gi, 'DNS FILME')
                     .replace(/(https?:\/\/)?(www\.)?(discord\.gg|discord\.com\/invite)\/[^\s<]+/gi, '@denilson_13sp')
                     .replace(/entre\s+no\s+nosso\s+discord/gi, 'Siga no Instagram @denilson_13sp')
                     .replace(/entre\s+no\s+nosso\s+@denilson_13sp/gi, 'Siga no Instagram @denilson_13sp')
@@ -450,7 +709,7 @@ enum PageInjectionScripts {
                         if (/pobreflix|pobre\s*play|pobreplay/i.test(combined) &&
                             (/logo|brand|header|nav|site/i.test(combined) || img.closest('header, nav, .logo, .brand, .navbar'))) {
                             var badge = document.createElement('span');
-                            badge.textContent = /pobre\s*play|pobreplay/i.test(combined) ? 'DNS PLAY' : 'DNS FILME';
+                            badge.textContent = 'DNS FILME';
                             badge.style.color = '#E50914';
                             badge.style.fontWeight = '800';
                             badge.style.fontSize = '20px';

@@ -27,14 +27,19 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -87,6 +93,7 @@ import com.example.ui.theme.CrimsonSoft
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.ShieldGold
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 
@@ -177,16 +184,19 @@ fun BrowserScreen(
             .background(CinemaObsidian),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // Modern Netflix Top Bar
             AnimatedVisibility(
                 visible = !uiState.focusModeEnabled && fullscreenView == null,
                 enter = slideInVertically { -it } + fadeIn(),
                 exit = slideOutVertically { -it } + fadeOut(),
             ) {
-                TopCinemaBar(
+                TopNetflixBar(
                     isLoading = uiState.isLoading,
                     progress = uiState.progress,
-                    onBrandClick = viewModel::navigateHome,
-                    onOpenMenu = { viewModel.openSheet(ActiveSheet.SHIELD) },
+                    moviesWatched = uiState.moviesWatched,
+                    seriesWatched = uiState.seriesWatched,
+                    hoursWatched = uiState.hoursWatched,
+                    onOpenShield = { viewModel.openSheet(ActiveSheet.SHIELD) },
                 )
             }
 
@@ -223,6 +233,7 @@ fun BrowserScreen(
                         fullscreenView = null
                         fullscreenCallback = null
                     },
+                    onRecordWatchTime = viewModel::recordWatchTime,
                     modifier = Modifier.fillMaxSize(),
                 )
 
@@ -270,7 +281,7 @@ fun BrowserScreen(
                     }
                 }
 
-                // Subtle floating button to exit Focus Mode
+                // Floating button to exit Focus Mode
                 if (uiState.focusModeEnabled && fullscreenView == null) {
                     Surface(
                         onClick = { viewModel.setFocusModeEnabled(false) },
@@ -305,14 +316,15 @@ fun BrowserScreen(
                 }
             }
 
-            // Minimal bottom bar with ONLY the Home ("casinha") button
+            // Modern 5-tab Netflix Bottom Navigation Bar
             AnimatedVisibility(
                 visible = !uiState.focusModeEnabled && fullscreenView == null,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
-                BottomHomeBar(
-                    onHome = viewModel::navigateHome,
+                BottomNetflixBar(
+                    selectedTab = uiState.selectedTab,
+                    onSelectTab = viewModel::selectTab,
                 )
             }
         }
@@ -343,8 +355,33 @@ fun BrowserScreen(
             }
         }
 
-        // Modal sheets triggered from the top-right 3-line menu icon
+        // Modal Sheets
         when (uiState.activeSheet) {
+            ActiveSheet.SEARCH -> NetflixSearchSheet(
+                searchHistory = uiState.searchHistory,
+                onDismiss = viewModel::closeSheet,
+                onSearch = viewModel::executeSearch,
+                onRemoveHistoryItem = viewModel::removeSearchHistoryItem,
+                onClearHistory = viewModel::clearSearchHistory,
+            )
+
+            ActiveSheet.PROFILE -> NetflixProfileSheet(
+                uiState = uiState,
+                onDismiss = viewModel::closeSheet,
+                onOpenInstagram = {
+                    openInstagramProfile(
+                        context = context,
+                        onOpenInWebView = viewModel::openUrl,
+                    )
+                },
+                onToggleAdBlock = viewModel::setAdBlockEnabled,
+                onToggleStrictRedirect = viewModel::setStrictRedirectBlock,
+                onToggleMobileOpt = viewModel::setMobileOptimizationEnabled,
+                onToggleDesktopMode = viewModel::setDesktopModeEnabled,
+                onToggleFocusMode = viewModel::setFocusModeEnabled,
+                onClearCache = viewModel::clearCache,
+            )
+
             ActiveSheet.SHIELD -> ShieldSettingsSheet(
                 uiState = uiState,
                 onDismiss = viewModel::closeSheet,
@@ -356,20 +393,10 @@ fun BrowserScreen(
                 },
                 onOpenBookmarks = { viewModel.openSheet(ActiveSheet.BOOKMARKS) },
                 onOpenInstagram = {
-                    val instaUrl = "https://www.instagram.com/denilson_13sp/"
-                    val launchedNative = runCatching {
-                        val intent = android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(instaUrl),
-                        ).apply {
-                            setPackage("com.instagram.android")
-                        }
-                        context.startActivity(intent)
-                        true
-                    }.getOrDefault(false)
-                    if (!launchedNative) {
-                        viewModel.openUrl(instaUrl)
-                    }
+                    openInstagramProfile(
+                        context = context,
+                        onOpenInWebView = viewModel::openUrl,
+                    )
                 },
                 onToggleAdBlock = viewModel::setAdBlockEnabled,
                 onToggleStrictRedirect = viewModel::setStrictRedirectBlock,
@@ -389,8 +416,8 @@ fun BrowserScreen(
             ActiveSheet.NONE -> Unit
         }
 
-        // Instagram follow screen shown every time the user opens or returns to the app
-        androidx.compose.animation.AnimatedVisibility(
+        // Instagram follow screen shown on first entry
+        AnimatedVisibility(
             visible = uiState.showInstagramPrompt && fullscreenView == null,
             enter = fadeIn(),
             exit = fadeOut(),
@@ -430,11 +457,13 @@ private fun openInstagramProfile(
 }
 
 @Composable
-private fun TopCinemaBar(
+private fun TopNetflixBar(
     isLoading: Boolean,
     progress: Int,
-    onBrandClick: () -> Unit,
-    onOpenMenu: () -> Unit,
+    moviesWatched: Int,
+    seriesWatched: Int,
+    hoursWatched: Int,
+    onOpenShield: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -445,34 +474,83 @@ private fun TopCinemaBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = "DNS FILME",
-                fontFamily = OutfitFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 23.sp,
-                letterSpacing = 0.6.sp,
-                color = CrimsonPrimary,
+            // Streaming Stats Card (Replacing DNS FILME)
+            Surface(
+                color = CinemaSurfaceElevated,
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onBrandClick)
-                    .padding(vertical = 4.dp, horizontal = 2.dp),
-            )
+                    .border(1.dp, DividerSubtle, RoundedCornerShape(10.dp))
+                    .testTag("streaming_stats_pill"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(text = "🎬", fontSize = 11.sp)
+                        Text(
+                            text = "$moviesWatched filmes",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                        )
+                    }
 
+                    Text(text = "•", color = TextMuted, fontSize = 10.sp)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(text = "📺", fontSize = 11.sp)
+                        Text(
+                            text = "$seriesWatched séries",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                        )
+                    }
+
+                    Text(text = "•", color = TextMuted, fontSize = 10.sp)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(text = "⏱️", fontSize = 11.sp)
+                        Text(
+                            text = "${hoursWatched}h",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CrimsonPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            }
+
+            // Shield / Settings Quick Access
             IconButton(
-                onClick = onOpenMenu,
+                onClick = onOpenShield,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .testTag("top_menu_button"),
+                    .testTag("top_shield_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Menu,
-                    contentDescription = stringResource(R.string.cd_menu),
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = stringResource(R.string.cd_shield),
                     tint = Color.White,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -492,9 +570,11 @@ private fun TopCinemaBar(
     }
 }
 
+
 @Composable
-private fun BottomHomeBar(
-    onHome: () -> Unit,
+private fun BottomNetflixBar(
+    selectedTab: BottomTab,
+    onSelectTab: (BottomTab) -> Unit,
 ) {
     Surface(
         color = CinemaSurface,
@@ -502,37 +582,87 @@ private fun BottomHomeBar(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             HorizontalDivider(color = DividerSubtle, thickness = 0.5.dp)
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = onHome)
-                        .padding(horizontal = 24.dp, vertical = 4.dp)
-                        .testTag("nav_home_button"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Home,
-                        contentDescription = stringResource(R.string.cd_home),
-                        tint = CrimsonPrimary,
-                        modifier = Modifier.size(26.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.cd_home),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CrimsonPrimary,
-                    )
-                }
+                NetflixTabItem(
+                    icon = Icons.Rounded.Home,
+                    label = stringResource(R.string.tab_home),
+                    selected = selectedTab == BottomTab.HOME,
+                    onClick = { onSelectTab(BottomTab.HOME) },
+                    testTag = "bottom_tab_home",
+                )
+                NetflixTabItem(
+                    icon = Icons.Rounded.Movie,
+                    label = stringResource(R.string.tab_movies),
+                    selected = selectedTab == BottomTab.MOVIES,
+                    onClick = { onSelectTab(BottomTab.MOVIES) },
+                    testTag = "bottom_tab_movies",
+                )
+                NetflixTabItem(
+                    icon = Icons.Rounded.Tv,
+                    label = stringResource(R.string.tab_series),
+                    selected = selectedTab == BottomTab.SERIES,
+                    onClick = { onSelectTab(BottomTab.SERIES) },
+                    testTag = "bottom_tab_series",
+                )
+                NetflixTabItem(
+                    icon = Icons.Rounded.Bookmark,
+                    label = stringResource(R.string.tab_bookmarks),
+                    selected = selectedTab == BottomTab.BOOKMARKS,
+                    onClick = { onSelectTab(BottomTab.BOOKMARKS) },
+                    testTag = "bottom_tab_bookmarks",
+                )
+                NetflixTabItem(
+                    icon = Icons.Rounded.Person,
+                    label = stringResource(R.string.tab_profile),
+                    selected = selectedTab == BottomTab.PROFILE,
+                    onClick = { onSelectTab(BottomTab.PROFILE) },
+                    testTag = "bottom_tab_profile",
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun NetflixTabItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Column(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag(testTag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (selected) CrimsonPrimary else TextMuted,
+            modifier = Modifier.size(22.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) Color.White else TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontSize = 10.sp,
+        )
     }
 }
 

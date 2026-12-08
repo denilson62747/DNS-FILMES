@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -35,10 +37,17 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -46,12 +55,19 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,8 +76,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.BookmarkItem
 import com.example.ui.theme.CinemaObsidian
@@ -72,9 +91,570 @@ import com.example.ui.theme.CrimsonContainer
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.CrimsonSoft
 import com.example.ui.theme.DividerSubtle
+import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.ShieldEmerald
 import com.example.ui.theme.ShieldGold
 import com.example.ui.theme.TextSecondary
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NetflixSearchSheet(
+    searchHistory: List<String>,
+    onDismiss: () -> Unit,
+    onSearch: (String) -> Unit,
+    onRemoveHistoryItem: (String) -> Unit,
+    onClearHistory: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var text by remember { mutableStateOf("") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CinemaSurface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 600.dp)
+                .align(Alignment.CenterHorizontally)
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(CrimsonPrimary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.search_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.action_stop),
+                        tint = TextSecondary,
+                    )
+                }
+            }
+
+            // Modern Netflix Search Input Bar
+            TextField(
+                value = text,
+                onValueChange = { text = it },
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.search_placeholder),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary.copy(alpha = 0.7f),
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = CrimsonPrimary,
+                    )
+                },
+                trailingIcon = {
+                    if (text.isNotBlank()) {
+                        IconButton(onClick = { text = "" }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        if (text.isNotBlank()) {
+                            onSearch(text)
+                        }
+                    },
+                ),
+                shape = RoundedCornerShape(14.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = CinemaSurfaceElevated,
+                    unfocusedContainerColor = CinemaSurfaceElevated,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = CrimsonPrimary,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, DividerSubtle, RoundedCornerShape(14.dp))
+                    .testTag("netflix_search_input"),
+            )
+
+            // Submit Button
+            if (text.isNotBlank()) {
+                Button(
+                    onClick = { onSearch(text) },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("netflix_search_submit_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.search_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+            }
+
+            // Quick Category Shortcuts
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.search_categories_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextSecondary,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CategoryPill(title = stringResource(R.string.cat_action), onClick = { onSearch("acao") }, modifier = Modifier.weight(1f))
+                    CategoryPill(title = stringResource(R.string.cat_comedy), onClick = { onSearch("comedia") }, modifier = Modifier.weight(1f))
+                    CategoryPill(title = stringResource(R.string.cat_horror), onClick = { onSearch("terror") }, modifier = Modifier.weight(1f))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CategoryPill(title = stringResource(R.string.cat_animation), onClick = { onSearch("animacao") }, modifier = Modifier.weight(1f))
+                    CategoryPill(title = stringResource(R.string.cat_scifi), onClick = { onSearch("ficcao") }, modifier = Modifier.weight(1f))
+                }
+            }
+
+            // Search History
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.search_recent_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextSecondary,
+                    )
+                    if (searchHistory.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.search_clear_history),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CrimsonSoft,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable(onClick = onClearHistory)
+                                .padding(4.dp),
+                        )
+                    }
+                }
+
+                if (searchHistory.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.search_empty_history),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary.copy(alpha = 0.6f),
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        searchHistory.forEach { query ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CinemaSurfaceElevated)
+                                    .border(1.dp, DividerSubtle, RoundedCornerShape(10.dp))
+                                    .clickable { onSearch(query) }
+                                    .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.History,
+                                        contentDescription = null,
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = query,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onRemoveHistoryItem(query) },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = null,
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun CategoryPill(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        color = CinemaSurfaceElevated,
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier.border(1.dp, DividerSubtle, RoundedCornerShape(10.dp)),
+    ) {
+        Box(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NetflixProfileSheet(
+    uiState: BrowserUiState,
+    onDismiss: () -> Unit,
+    onOpenInstagram: () -> Unit,
+    onToggleAdBlock: (Boolean) -> Unit,
+    onToggleStrictRedirect: (Boolean) -> Unit,
+    onToggleMobileOpt: (Boolean) -> Unit,
+    onToggleDesktopMode: (Boolean) -> Unit,
+    onToggleFocusMode: (Boolean) -> Unit,
+    onClearCache: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CinemaSurface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 600.dp)
+                .align(Alignment.CenterHorizontally)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Header with Netflix VIP Avatar
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(CrimsonPrimary, CrimsonContainer),
+                            ),
+                        )
+                        .border(2.dp, CrimsonPrimary, RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "DNS",
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        color = Color.White,
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.profile_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.profile_plan_label),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CrimsonSoft,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.action_stop),
+                        tint = TextSecondary,
+                    )
+                }
+            }
+
+            // Instagram @denilson_13sp Card
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CinemaSurfaceElevated)
+                    .border(1.dp, DividerSubtle, RoundedCornerShape(14.dp))
+                    .clickable {
+                        onDismiss()
+                        onOpenInstagram()
+                    }
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .testTag("menu_open_instagram_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFFF58529),
+                                    Color(0xFFDD2A7B),
+                                    Color(0xFF8134AF),
+                                ),
+                            ),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "IG",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.instagram_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.instagram_handle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                )
+            }
+
+            // Ad-block stats
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                StatCard(
+                    value = uiState.sessionBlockedCount.toString(),
+                    label = stringResource(R.string.stat_blocked_session),
+                    accent = ShieldGold,
+                    modifier = Modifier.weight(1f),
+                )
+                StatCard(
+                    value = uiState.totalBlockedCount.toString(),
+                    label = stringResource(R.string.stat_blocked_total),
+                    accent = ShieldEmerald,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            // Protection & Playback Settings Toggles
+            Text(
+                text = stringResource(R.string.profile_appearance_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = TextSecondary,
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(CinemaSurfaceElevated)
+                    .border(1.dp, DividerSubtle, RoundedCornerShape(16.dp)),
+            ) {
+                SettingToggleRow(
+                    icon = Icons.Rounded.AdUnits,
+                    title = stringResource(R.string.toggle_adblock),
+                    subtitle = stringResource(R.string.toggle_adblock_desc),
+                    checked = uiState.adBlockEnabled,
+                    onCheckedChange = onToggleAdBlock,
+                    testTag = "toggle_adblock_switch",
+                )
+                HorizontalDivider(color = DividerSubtle)
+                SettingToggleRow(
+                    icon = Icons.Rounded.LinkOff,
+                    title = stringResource(R.string.toggle_strict_redirects),
+                    subtitle = stringResource(R.string.toggle_strict_redirects_desc),
+                    checked = uiState.strictRedirectBlock,
+                    enabled = uiState.adBlockEnabled,
+                    onCheckedChange = onToggleStrictRedirect,
+                    testTag = "toggle_strict_redirect_switch",
+                )
+                HorizontalDivider(color = DividerSubtle)
+                SettingToggleRow(
+                    icon = Icons.Rounded.PhoneAndroid,
+                    title = stringResource(R.string.toggle_mobile_opt),
+                    subtitle = stringResource(R.string.toggle_mobile_opt_desc),
+                    checked = uiState.mobileOptimizationEnabled,
+                    onCheckedChange = onToggleMobileOpt,
+                    testTag = "toggle_mobile_opt_switch",
+                )
+                HorizontalDivider(color = DividerSubtle)
+                SettingToggleRow(
+                    icon = Icons.Rounded.DesktopWindows,
+                    title = stringResource(R.string.toggle_desktop_mode),
+                    subtitle = stringResource(R.string.toggle_desktop_mode_desc),
+                    checked = uiState.desktopModeEnabled,
+                    onCheckedChange = onToggleDesktopMode,
+                    testTag = "toggle_desktop_mode_switch",
+                )
+                HorizontalDivider(color = DividerSubtle)
+                SettingToggleRow(
+                    icon = Icons.Rounded.Fullscreen,
+                    title = stringResource(R.string.toggle_cinema_focus),
+                    subtitle = stringResource(R.string.toggle_cinema_focus_desc),
+                    checked = uiState.focusModeEnabled,
+                    onCheckedChange = {
+                        onToggleFocusMode(it)
+                        if (it) onDismiss()
+                    },
+                    testTag = "toggle_focus_mode_switch",
+                )
+            }
+
+            // Clear Cache Action
+            OutlinedButton(
+                onClick = {
+                    onClearCache()
+                    onDismiss()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("clear_cache_button"),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CleaningServices,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.clear_cache_button),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+
+            // About App Section
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CinemaSurfaceElevated)
+                    .border(1.dp, DividerSubtle, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.profile_version),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+                Text(
+                    text = stringResource(R.string.profile_creator),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,7 +731,7 @@ fun ShieldSettingsSheet(
                 }
             }
 
-            // Quick navigation & page actions moved from main screen
+            // Quick navigation & page actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -456,6 +1036,7 @@ private fun StatCard(
             text = value,
             style = MaterialTheme.typography.titleLarge,
             color = accent,
+            fontWeight = FontWeight.Bold,
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
@@ -544,19 +1125,46 @@ fun BookmarksSheet(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(bottom = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Bookmark,
-                    contentDescription = null,
-                    tint = ShieldGold,
-                    modifier = Modifier.size(22.dp),
-                )
-                Text(
-                    text = stringResource(R.string.bookmarks_title),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(CrimsonPrimary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bookmark,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.tab_bookmarks),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.action_stop),
+                        tint = TextSecondary,
+                    )
+                }
             }
 
             if (bookmarks.isEmpty()) {
@@ -565,13 +1173,14 @@ fun BookmarksSheet(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(CinemaSurfaceElevated)
-                        .padding(24.dp),
+                        .border(1.dp, DividerSubtle, RoundedCornerShape(16.dp))
+                        .padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(54.dp)
                             .clip(CircleShape)
                             .background(CinemaObsidian),
                         contentAlignment = Alignment.Center,
@@ -579,7 +1188,8 @@ fun BookmarksSheet(
                         Icon(
                             imageVector = Icons.Outlined.BookmarkBorder,
                             contentDescription = null,
-                            tint = TextSecondary,
+                            tint = CrimsonSoft,
+                            modifier = Modifier.size(28.dp),
                         )
                     }
                     Text(
@@ -600,16 +1210,37 @@ fun BookmarksSheet(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(CinemaSurfaceElevated)
                                 .border(1.dp, DividerSubtle, RoundedCornerShape(14.dp))
-                                .clickable { onSelectBookmark(item) }
+                                .clickable {
+                                    onSelectBookmark(item)
+                                    onDismiss()
+                                }
                                 .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(CrimsonContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = CrimsonPrimary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = item.title,
                                     style = MaterialTheme.typography.titleSmall,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
                                     text = item.url,

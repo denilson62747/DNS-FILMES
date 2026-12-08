@@ -52,4 +52,26 @@
     <string name="clear_cache_button">Limpar cache do navegador</string>
     <string name="cache_cleared_notice">Cache e dados temporários limpos</string>
     <string name="exit_cinema_hint">Toque para mostrar controles</string>
+    <string name="tab_home">Início</string>
+    <string name="tab_movies">Filmes</string>
+    <string name="tab_series">Séries</string>
+    <string name="tab_bookmarks">Minha Lista</string>
+    <string name="tab_profile">Perfil</string>
+    <string name="search_title">Pesquisar</string>
+    <string name="search_placeholder">Buscar filmes, séries, animações…</string>
+    <string name="search_recent_title">Buscas recentes</string>
+    <string name="search_clear_history">Limpar histórico</string>
+    <string name="search_empty_history">Nenhuma busca recente</string>
+    <string name="search_categories_title">Categorias em destaque</string>
+    <string name="cat_action">Ação</string>
+    <string name="cat_comedy">Comédia</string>
+    <string name="cat_horror">Terror</string>
+    <string name="cat_animation">Animação</string>
+    <string name="cat_scifi">Ficção Científica</string>
+    <string name="profile_title">Perfil &amp; Preferências</string>
+    <string name="profile_plan_label">Membro VIP DNS FILME</string>
+    <string name="profile_appearance_title">Preferências de reprodução</string>
+    <string name="profile_about_title">Sobre o aplicativo</string>
+    <string name="profile_version">Versão 2.4.0 (Cinema Red)</string>
+    <string name="profile_creator">Experiência de streaming cinematográfica</string>
 </resources>

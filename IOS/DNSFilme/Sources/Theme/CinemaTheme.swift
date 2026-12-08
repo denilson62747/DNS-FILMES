@@ -2,10 +2,10 @@ import SwiftUI
 import UIKit
 
 enum CinemaTheme {
-    static let obsidian = Color(hex: 0x000000)
-    static let surface = Color(hex: 0x0A0A0A)
-    static let surfaceElevated = Color(hex: 0x141414)
-    static let surfaceHighlight = Color(hex: 0x1F1F1F)
+    static let obsidian = Color(hex: 0x080808)
+    static let surface = Color(hex: 0x121212)
+    static let surfaceElevated = Color(hex: 0x181818)
+    static let surfaceHighlight = Color(hex: 0x222222)
 
     static let crimsonPrimary = Color(hex: 0xE50914)
     static let crimsonSoft = Color(hex: 0xFF3B45)
@@ -16,6 +16,7 @@ enum CinemaTheme {
 
     static let textPrimary = Color(hex: 0xFFFFFF)
     static let textSecondary = Color(hex: 0xB3B3B3)
+    static let textMuted = Color(hex: 0x808080)
     static let dividerSubtle = Color(hex: 0x222222)
 
     static let instagramGradient = LinearGradient(
