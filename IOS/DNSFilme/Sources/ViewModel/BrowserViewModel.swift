@@ -6,12 +6,20 @@ enum ActiveSheet: Identifiable {
     case shield
     case bookmarks
     case history
+    case account
+    case login
+    case signUp
+    case adminDashboard
 
     var id: Int {
         switch self {
         case .shield: return 1
         case .bookmarks: return 2
         case .history: return 3
+        case .account: return 4
+        case .login: return 5
+        case .signUp: return 6
+        case .adminDashboard: return 7
         }
     }
 }
@@ -68,6 +76,8 @@ final class BrowserViewModel: ObservableObject {
     @Published var activeSheet: ActiveSheet? = nil
     @Published var statusNotice: String? = nil
     @Published var showInstagramPrompt: Bool = false
+    @Published var hasCompletedInitialAccess: Bool = false
+    @Published var showGuestRatingAlert: Bool = false
 
     let commands = PassthroughSubject<WebViewCommand, Never>()
 
@@ -87,7 +97,24 @@ final class BrowserViewModel: ObservableObject {
     private var noticeDismissTask: Task<Void, Never>? = nil
 
     var isBookmarked: Bool {
-        bookmarks.contains { $0.url == currentURL }
+        let key = AdBlockEngine.normalizedBookmarkKey(currentURL)
+        return bookmarks.contains { AdBlockEngine.normalizedBookmarkKey($0.url) == key }
+    }
+
+    var isDetailPage: Bool {
+        AdBlockEngine.isDetailPageURL(currentURL)
+    }
+
+    var detailDisplayTitle: String {
+        AdBlockEngine.cleanBookmarkTitle(pageTitle, urlString: currentURL)
+    }
+
+    var detailContentKindLabel: String {
+        switch AdBlockEngine.inferredContentKind(for: currentURL) {
+        case "series": return "Série"
+        case "movie": return "Filme"
+        default: return "Título"
+        }
     }
 
     var activeUserDisplayName: String {
@@ -106,10 +133,40 @@ final class BrowserViewModel: ObservableObject {
         self.bookmarks = prefs.bookmarks
         self.profiles = prefs.profiles
         self.activeUserId = prefs.activeUserId
+        self.hasCompletedInitialAccess = repository.loadHasCompletedInitialAccess()
 
         let savedPlayback = repository.loadPlaybackState(userId: prefs.activeUserId)
         self.playbackTracker.loadUserState(savedPlayback)
         syncTrackerToPublished()
+    }
+
+    // MARK: - Initial Access, Guest Mode & Rating Prompt
+
+    func enterGuestMode() {
+        hasCompletedInitialAccess = true
+        repository.setHasCompletedInitialAccess(true)
+    }
+
+    func markInitialAccessCompleted() {
+        hasCompletedInitialAccess = true
+        repository.setHasCompletedInitialAccess(true)
+    }
+
+    func resetToInitialAccessAfterSignOut() {
+        activeSheet = nil
+        hasCompletedInitialAccess = false
+        repository.setHasCompletedInitialAccess(false)
+    }
+
+    func triggerGuestRatingPrompt() {
+        let hadSheet = activeSheet != nil
+        activeSheet = nil
+        Task { @MainActor [weak self] in
+            if hadSheet {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+            self?.showGuestRatingAlert = true
+        }
     }
 
     // MARK: - App Lifecycle (Instagram Prompt, PiP continuity & Playback Flush)
@@ -426,11 +483,14 @@ final class BrowserViewModel: ObservableObject {
     func toggleBookmark() {
         let result = repository.toggleBookmark(title: pageTitle, url: currentURL)
         bookmarks = result.updated
-        showStatusNotice(result.added ? "Adicionado aos favoritos" : "Removido dos favoritos")
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+        showStatusNotice(result.added ? "Adicionado à Minha Lista" : "Removido da Minha Lista")
     }
 
     func removeBookmark(url: String) {
         bookmarks = repository.removeBookmark(url: url)
+        showStatusNotice("Removido da Minha Lista")
     }
 
     func setAdBlockEnabled(_ enabled: Bool) {

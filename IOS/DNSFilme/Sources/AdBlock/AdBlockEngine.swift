@@ -10,6 +10,7 @@ enum AdBlockEngine {
     static let homeURLString = "https://www.pobreflixtv.now/"
     static let instagramURLString = "https://www.instagram.com/denilson_13sp/"
     static let instagramNativeURLString = "instagram://user?username=denilson_13sp"
+    static let pixDonationKey = "6cd2f0df-fce3-4cc8-800d-a7d3856757cd"
 
     static let primarySiteDomains: Set<String> = [
         "pobreflixtv.now",
@@ -642,5 +643,127 @@ enum AdBlockEngine {
         guard let regex else { return false }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         return regex.firstMatch(in: text, options: [], range: range) != nil
+    }
+
+    static func normalizedBookmarkKey(_ urlString: String) -> String {
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var components = URLComponents(string: trimmed) else {
+            return trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+        }
+        components.fragment = nil
+        if let scheme = components.scheme?.lowercased() {
+            components.scheme = scheme
+        }
+        if let host = components.host?.lowercased() {
+            components.host = host
+        }
+        while components.path.count > 1 && components.path.hasSuffix("/") {
+            components.path.removeLast()
+        }
+        if components.path == "/" {
+            components.path = ""
+        }
+        return components.string ?? trimmed
+    }
+
+    static func isDetailPageURL(_ urlString: String) -> Bool {
+        guard let url = URL(string: urlString),
+              let host = url.host,
+              isSiteDomain(normalizeHost(host)) else {
+            return false
+        }
+
+        if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           let queryItems = components.queryItems,
+           queryItems.contains(where: { item in
+               let name = item.name.lowercased()
+               return (name == "s" || name == "q" || name == "search" || name == "busca") && !(item.value ?? "").isEmpty
+           }) {
+            return false
+        }
+
+        let segments = url.pathComponents
+            .filter { $0 != "/" && !$0.isEmpty }
+            .map { $0.lowercased() }
+
+        guard !segments.isEmpty else { return false }
+        if segments.contains("page") || segments.contains("pagina") {
+            return false
+        }
+
+        let nonDetailPrefixes: Set<String> = [
+            "genero", "generos", "genre", "categoria", "categorias", "category",
+            "ano", "anos", "year", "busca", "pesquisa", "search",
+            "tag", "tags", "ator", "atores", "actor", "elenco", "cast",
+            "diretor", "director", "pais", "country",
+            "lancamentos", "populares", "em-alta", "em-breve", "top-imdb", "destaques",
+            "contato", "sobre", "termos", "termos-de-uso", "privacidade",
+            "politica-de-privacidade", "dmca", "sitemap", "login", "cadastro", "conta",
+            "wp-admin", "wp-content", "wp-json", "feed"
+        ]
+        if nonDetailPrefixes.contains(segments[0]) {
+            return false
+        }
+
+        let catalogRootsOnly: Set<String> = [
+            "filmes", "filmes-online", "filme",
+            "series", "series-online", "serie",
+            "animes", "anime", "doramas", "dorama",
+            "desenhos", "novelas", "assistir", "episodio", "episodios",
+            "movie", "movies", "tv", "watch"
+        ]
+        if segments.count == 1 && catalogRootsOnly.contains(segments[0]) {
+            return false
+        }
+
+        return true
+    }
+
+    static func inferredContentKind(for urlString: String) -> String {
+        let lower = urlString.lowercased()
+        if lower.contains("/serie/") || lower.contains("/series/") ||
+            lower.contains("/episodio") || lower.contains("/temporada") ||
+            lower.contains("/anime/") || lower.contains("/dorama/") || lower.contains("/tv/") {
+            return "series"
+        }
+        if lower.contains("/filme/") || lower.contains("/filmes/") ||
+            lower.contains("/assistir/") || lower.contains("/movie/") || lower.contains("/watch/") {
+            return "movie"
+        }
+        return isDetailPageURL(urlString) ? "movie" : "item"
+    }
+
+    static func cleanBookmarkTitle(_ rawTitle: String, urlString: String) -> String {
+        var cleaned = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let patterns = [
+            #"\s*[-|–—]\s*(denflix|pobreflix(?:\s*tv)?|dns\s*filme).*$"#,
+            #"^assistir\s+"#,
+            #"\s+(?:online\s+)?(?:gr[aá]tis\s+)?(?:em\s+)?hd(?:\s+dublado|\s+legendado)?$"#,
+            #"\s+online$"#
+        ]
+        for pattern in patterns {
+            if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) {
+                let range = NSRange(cleaned.startIndex..<cleaned.endIndex, in: cleaned)
+                cleaned = regex.stringByReplacingMatches(in: cleaned, options: [], range: range, withTemplate: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+
+        if !cleaned.isEmpty && cleaned.caseInsensitiveCompare("DENFLIX") != .orderedSame {
+            return cleaned
+        }
+
+        if let url = URL(string: urlString) {
+            let lastSlug = url.pathComponents
+                .filter { $0 != "/" && !$0.isEmpty }
+                .last ?? ""
+            let humanized = lastSlug
+                .replacingOccurrences(of: "-", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !humanized.isEmpty {
+                return humanized.prefix(1).uppercased() + humanized.dropFirst()
+            }
+        }
+        return rawTitle.isEmpty ? "Título salvo" : rawTitle
     }
 }

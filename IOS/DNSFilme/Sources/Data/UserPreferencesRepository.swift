@@ -1,10 +1,22 @@
 import Foundation
 
 struct BookmarkItem: Codable, Identifiable, Equatable {
-    var id: String { url }
+    var id: String { AdBlockEngine.normalizedBookmarkKey(url) }
     let title: String
     let url: String
     let addedAtMillis: Int64
+    let contentKind: String?
+
+    init(title: String, url: String, addedAtMillis: Int64, contentKind: String? = nil) {
+        self.title = title
+        self.url = url
+        self.addedAtMillis = addedAtMillis
+        self.contentKind = contentKind
+    }
+
+    var resolvedKind: String {
+        contentKind ?? AdBlockEngine.inferredContentKind(for: url)
+    }
 }
 
 struct UserPreferences: Equatable {
@@ -33,6 +45,7 @@ final class UserPreferencesRepository {
         static let searchHistory = "dns_search_history"
         static let userProfilesJSON = "dns_user_profiles_json"
         static let activeUserId = "dns_active_user_id"
+        static let hasCompletedInitialAccess = "dns_has_completed_initial_access"
 
         static func playbackStateKey(for userId: String) -> String {
             let safe = userId.lowercased()
@@ -184,17 +197,28 @@ final class UserPreferencesRepository {
         defaults.set(current + delta, forKey: Keys.totalBlockedCount)
     }
 
+    func loadHasCompletedInitialAccess() -> Bool {
+        defaults.bool(forKey: Keys.hasCompletedInitialAccess)
+    }
+
+    func setHasCompletedInitialAccess(_ completed: Bool) {
+        defaults.set(completed, forKey: Keys.hasCompletedInitialAccess)
+    }
+
     func toggleBookmark(title: String, url: String) -> (added: Bool, updated: [BookmarkItem]) {
         var current = decodeBookmarks()
-        if let idx = current.firstIndex(where: { $0.url == url }) {
+        let key = AdBlockEngine.normalizedBookmarkKey(url)
+        if let idx = current.firstIndex(where: { AdBlockEngine.normalizedBookmarkKey($0.url) == key }) {
             current.remove(at: idx)
             encodeBookmarks(current)
             return (false, current)
         } else {
+            let cleanTitle = AdBlockEngine.cleanBookmarkTitle(title, urlString: url)
             let item = BookmarkItem(
-                title: title.isEmpty ? url : title,
+                title: cleanTitle,
                 url: url,
-                addedAtMillis: Int64(Date().timeIntervalSince1970 * 1000)
+                addedAtMillis: Int64(Date().timeIntervalSince1970 * 1000),
+                contentKind: AdBlockEngine.inferredContentKind(for: url)
             )
             current.insert(item, at: 0)
             encodeBookmarks(current)
@@ -203,7 +227,8 @@ final class UserPreferencesRepository {
     }
 
     func removeBookmark(url: String) -> [BookmarkItem] {
-        let updated = decodeBookmarks().filter { $0.url != url }
+        let key = AdBlockEngine.normalizedBookmarkKey(url)
+        let updated = decodeBookmarks().filter { AdBlockEngine.normalizedBookmarkKey($0.url) != key }
         encodeBookmarks(updated)
         return updated
     }

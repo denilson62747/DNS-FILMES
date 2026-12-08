@@ -12,6 +12,7 @@ workflows:
         BUNDLE_ID: "com.aistudio.dnsfilme"
         XCODE_PROJECT: "DNSFilme.xcodeproj"
         XCODE_SCHEME: "DNSFilme"
+        SUPABASE_URL: "https://ldbgfxgkggcirnoaenmm.supabase.co"
     scripts:
       - name: Configurar perfis de assinatura no Xcode
         script: |
@@ -37,6 +38,7 @@ workflows:
       vars:
         XCODE_PROJECT: "DNSFilme.xcodeproj"
         XCODE_SCHEME: "DNSFilme"
+        SUPABASE_URL: "https://ldbgfxgkggcirnoaenmm.supabase.co"
     scripts:
       - name: Compilar Archive sem assinatura
         script: |

@@ -2,9 +2,12 @@ import SwiftUI
 
 struct ShieldSettingsSheet: View {
     @ObservedObject var viewModel: BrowserViewModel
+    @ObservedObject var authService: AuthAndRatingsService
     let onDismiss: () -> Void
     let onOpenBookmarks: () -> Void
     let onOpenHistory: () -> Void
+    let onOpenAccount: () -> Void
+    let onGuestRatingBlocked: () -> Void
 
     var body: some View {
         ZStack {
@@ -87,14 +90,68 @@ struct ShieldSettingsSheet: View {
                         }
 
                         QuickActionTile(
-                            systemImage: viewModel.isBookmarked ? "bookmark.fill" : "bookmark",
+                            systemImage: viewModel.isBookmarked ? "heart.fill" : "heart",
                             label: viewModel.isBookmarked ? "Favoritado" : "Favoritar",
                             enabled: true,
-                            accentColor: viewModel.isBookmarked ? CinemaTheme.shieldGold : .white
+                            accentColor: viewModel.isBookmarked ? CinemaTheme.crimsonPrimary : .white
                         ) {
                             viewModel.toggleBookmark()
                         }
                     }
+
+                    // Minha Conta & Avaliação DENFLIX
+                    Button(action: onOpenAccount) {
+                        HStack(spacing: 12) {
+                            Image(systemName: authService.isAuthenticated ? "person.crop.circle.fill" : "person.crop.circle")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundColor(authService.isAuthenticated ? CinemaTheme.shieldEmerald : CinemaTheme.crimsonPrimary)
+                                .frame(width: 28)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Minha Conta")
+                                    .font(CinemaTheme.outfitFont(size: 14, weight: .semibold))
+                                    .foregroundColor(CinemaTheme.textPrimary)
+
+                                Text(
+                                    authService.isAuthenticated
+                                        ? (authService.currentUserEmail ?? "Sessão conectada")
+                                        : "Modo Visitante • Entrar ou criar conta"
+                                )
+                                .font(CinemaTheme.jakartaFont(size: 11))
+                                .foregroundColor(CinemaTheme.textSecondary)
+                                .lineLimit(1)
+                            }
+
+                            Spacer()
+
+                            if authService.isAdminAuthorized {
+                                Text("ADMIN")
+                                    .font(CinemaTheme.jakartaFont(size: 10, weight: .bold))
+                                    .foregroundColor(CinemaTheme.shieldGold)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(CinemaTheme.obsidian)
+                                    .clipShape(Capsule())
+                            }
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(CinemaTheme.textSecondary)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .background(CinemaTheme.surfaceElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(CinemaTheme.dividerSubtle, lineWidth: 1)
+                        )
+                    }
+
+                    RatingSectionCard(
+                        authService: authService,
+                        onGuestBlocked: onGuestRatingBlocked
+                    )
 
                     // Instagram @denilson_13sp Card
                     Button {
@@ -102,15 +159,12 @@ struct ShieldSettingsSheet: View {
                         viewModel.openInstagramProfile()
                     } label: {
                         HStack(spacing: 12) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(CinemaTheme.instagramGradient)
-                                    .frame(width: 34, height: 34)
-
-                                Text("IG")
-                                    .font(CinemaTheme.jakartaFont(size: 12, weight: .bold))
-                                    .foregroundColor(.white)
-                            }
+                            Image("InstagramLogo")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 36, height: 36)
+                                .clipShape(Circle())
+                                .accessibilityHidden(true)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Instagram Oficial")
@@ -138,15 +192,15 @@ struct ShieldSettingsSheet: View {
                         )
                     }
 
-                    // Saved Bookmarks Row
+                    // Saved Minha Lista Row
                     Button(action: onOpenBookmarks) {
                         HStack(spacing: 12) {
-                            Image(systemName: "bookmark.fill")
+                            Image(systemName: "heart.fill")
                                 .font(.system(size: 18))
-                                .foregroundColor(CinemaTheme.shieldGold)
+                                .foregroundColor(CinemaTheme.crimsonPrimary)
                                 .frame(width: 24)
 
-                            Text("Favoritos salvos")
+                            Text("Minha Lista")
                                 .font(CinemaTheme.outfitFont(size: 14, weight: .semibold))
                                 .foregroundColor(CinemaTheme.textPrimary)
 
@@ -490,11 +544,41 @@ private struct SettingToggleRow: View {
     }
 }
 
+private enum MyListFilter: String, CaseIterable {
+    case all = "Todos"
+    case movies = "Filmes"
+    case series = "Séries"
+}
+
 struct BookmarksSheet: View {
     let bookmarks: [BookmarkItem]
     let onDismiss: () -> Void
     let onSelectBookmark: (BookmarkItem) -> Void
     let onRemoveBookmark: (BookmarkItem) -> Void
+
+    @State private var selectedFilter: MyListFilter = .all
+    @State private var searchText: String = ""
+
+    private var filteredBookmarks: [BookmarkItem] {
+        bookmarks.filter { item in
+            let matchesFilter: Bool
+            switch selectedFilter {
+            case .all:
+                matchesFilter = true
+            case .movies:
+                matchesFilter = item.resolvedKind == "movie"
+            case .series:
+                matchesFilter = item.resolvedKind == "series"
+            }
+
+            let trimmedSearch = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matchesSearch = trimmedSearch.isEmpty ||
+                item.title.localizedCaseInsensitiveContains(trimmedSearch) ||
+                item.url.localizedCaseInsensitiveContains(trimmedSearch)
+
+            return matchesFilter && matchesSearch
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -503,13 +587,23 @@ struct BookmarksSheet: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
-                    Image(systemName: "bookmark.fill")
+                    Image(systemName: "heart.fill")
                         .font(.system(size: 18))
-                        .foregroundColor(CinemaTheme.shieldGold)
+                        .foregroundColor(CinemaTheme.crimsonPrimary)
 
-                    Text("Favoritos salvos")
-                        .font(CinemaTheme.outfitFont(size: 18, weight: .semibold))
+                    Text("Minha Lista")
+                        .font(CinemaTheme.outfitFont(size: 20, weight: .bold))
                         .foregroundColor(CinemaTheme.textPrimary)
+
+                    if !bookmarks.isEmpty {
+                        Text("\(bookmarks.count)")
+                            .font(CinemaTheme.jakartaFont(size: 11, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(CinemaTheme.crimsonPrimary)
+                            .clipShape(Capsule())
+                    }
 
                     Spacer()
 
@@ -521,21 +615,81 @@ struct BookmarksSheet: View {
                             .background(CinemaTheme.surfaceElevated)
                             .clipShape(Circle())
                     }
+                    .accessibilityLabel("Fechar Minha Lista")
+                }
+
+                if !bookmarks.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(MyListFilter.allCases, id: \.rawValue) { filter in
+                            let isSelected = selectedFilter == filter
+                            Button {
+                                selectedFilter = filter
+                            } label: {
+                                Text(filter.rawValue)
+                                    .font(CinemaTheme.jakartaFont(size: 12, weight: isSelected ? .bold : .medium))
+                                    .foregroundColor(isSelected ? .white : CinemaTheme.textSecondary)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 36)
+                                    .background(isSelected ? CinemaTheme.crimsonPrimary : CinemaTheme.surfaceElevated)
+                                    .clipShape(Capsule())
+                                    .overlay(
+                                        Capsule()
+                                            .stroke(isSelected ? CinemaTheme.crimsonPrimary : CinemaTheme.dividerSubtle, lineWidth: 1)
+                                    )
+                            }
+                        }
+                        Spacer()
+                    }
+
+                    if bookmarks.count >= 4 {
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 13))
+                                .foregroundColor(CinemaTheme.textSecondary)
+
+                            TextField("Buscar na Minha Lista...", text: $searchText)
+                                .font(CinemaTheme.jakartaFont(size: 13))
+                                .foregroundColor(CinemaTheme.textPrimary)
+                                .autocorrectionDisabled()
+
+                            if !searchText.isEmpty {
+                                Button {
+                                    searchText = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 14))
+                                        .foregroundColor(CinemaTheme.textSecondary)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(CinemaTheme.surfaceElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(CinemaTheme.dividerSubtle, lineWidth: 1)
+                        )
+                    }
                 }
 
                 if bookmarks.isEmpty {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 12) {
                         ZStack {
                             Circle()
-                                .fill(CinemaTheme.obsidian)
-                                .frame(width: 48, height: 48)
+                                .fill(CinemaTheme.crimsonContainer)
+                                .frame(width: 56, height: 56)
 
-                            Image(systemName: "bookmark")
-                                .font(.system(size: 18))
-                                .foregroundColor(CinemaTheme.textSecondary)
+                            Image(systemName: "heart")
+                                .font(.system(size: 22, weight: .semibold))
+                                .foregroundColor(CinemaTheme.crimsonSoft)
                         }
 
-                        Text("Nenhum favorito salvo ainda. Toque em Favoritar no menu para salvar filmes ou séries.")
+                        Text("Sua Minha Lista está vazia")
+                            .font(CinemaTheme.outfitFont(size: 16, weight: .semibold))
+                            .foregroundColor(CinemaTheme.textPrimary)
+
+                        Text("Abra qualquer filme ou série e toque no botão Favoritar para salvar aqui e assistir quando quiser.")
                             .font(CinemaTheme.jakartaFont(size: 13))
                             .foregroundColor(CinemaTheme.textSecondary)
                             .multilineTextAlignment(.center)
@@ -545,26 +699,61 @@ struct BookmarksSheet: View {
                     .background(CinemaTheme.surfaceElevated)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     Spacer()
+                } else if filteredBookmarks.isEmpty {
+                    VStack(spacing: 8) {
+                        Text("Nenhum título encontrado neste filtro.")
+                            .font(CinemaTheme.jakartaFont(size: 13, weight: .medium))
+                            .foregroundColor(CinemaTheme.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(24)
+                    .background(CinemaTheme.surfaceElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    Spacer()
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 8) {
-                            ForEach(bookmarks) { item in
-                                HStack(spacing: 10) {
+                        LazyVStack(spacing: 10) {
+                            ForEach(filteredBookmarks) { item in
+                                let isSeries = item.resolvedKind == "series"
+                                HStack(spacing: 12) {
                                     Button {
                                         onSelectBookmark(item)
                                     } label: {
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(item.title)
-                                                .font(CinemaTheme.outfitFont(size: 14, weight: .medium))
-                                                .foregroundColor(CinemaTheme.textPrimary)
-                                                .lineLimit(1)
+                                        HStack(spacing: 12) {
+                                            ZStack {
+                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                    .fill(CinemaTheme.crimsonContainer)
+                                                    .frame(width: 42, height: 42)
 
-                                            Text(item.url)
-                                                .font(CinemaTheme.jakartaFont(size: 11))
-                                                .foregroundColor(CinemaTheme.textSecondary)
-                                                .lineLimit(1)
+                                                Image(systemName: isSeries ? "tv.fill" : "film.fill")
+                                                    .font(.system(size: 17, weight: .semibold))
+                                                    .foregroundColor(CinemaTheme.crimsonSoft)
+                                            }
+
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                HStack(spacing: 6) {
+                                                    Text(isSeries ? "SÉRIE" : "FILME")
+                                                        .font(CinemaTheme.jakartaFont(size: 9, weight: .bold))
+                                                        .tracking(0.6)
+                                                        .foregroundColor(CinemaTheme.crimsonSoft)
+                                                        .padding(.horizontal, 6)
+                                                        .padding(.vertical, 2)
+                                                        .background(CinemaTheme.crimsonContainer)
+                                                        .clipShape(Capsule())
+
+                                                    Text(item.title)
+                                                        .font(CinemaTheme.outfitFont(size: 14, weight: .semibold))
+                                                        .foregroundColor(CinemaTheme.textPrimary)
+                                                        .lineLimit(1)
+                                                }
+
+                                                Text(item.url)
+                                                    .font(CinemaTheme.jakartaFont(size: 11))
+                                                    .foregroundColor(CinemaTheme.textSecondary)
+                                                    .lineLimit(1)
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
                                         }
-                                        .frame(maxWidth: .infinity, alignment: .leading)
                                     }
 
                                     Button {
@@ -575,10 +764,11 @@ struct BookmarksSheet: View {
                                             .foregroundColor(CinemaTheme.textSecondary)
                                             .frame(width: 44, height: 44)
                                     }
+                                    .accessibilityLabel("Remover \(item.title) da Minha Lista")
                                 }
-                                .padding(.leading, 14)
+                                .padding(.leading, 12)
                                 .padding(.trailing, 6)
-                                .padding(.vertical, 8)
+                                .padding(.vertical, 10)
                                 .background(CinemaTheme.surfaceElevated)
                                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 .overlay(

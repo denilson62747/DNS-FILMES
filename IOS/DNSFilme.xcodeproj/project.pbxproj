@@ -21,6 +21,16 @@
 		B10000010000000000000012 /* plus_jakarta_sans.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000012 /* plus_jakarta_sans.ttf */; };
 		B10000010000000000000013 /* MediaAudioSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000014 /* MediaAudioSessionManager.swift */; };
 		B10000010000000000000014 /* PlaybackTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000015 /* PlaybackTracker.swift */; };
+		B10000010000000000000015 /* SupabaseBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000016 /* SupabaseBootstrap.swift */; };
+		B10000010000000000000016 /* AuthModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000017 /* AuthModels.swift */; };
+		B10000010000000000000017 /* AuthAndRatingsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000018 /* AuthAndRatingsService.swift */; };
+		B10000010000000000000018 /* InitialAccessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000019 /* InitialAccessView.swift */; };
+		B10000010000000000000019 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000020 /* LoginView.swift */; };
+		B10000010000000000000020 /* SignUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000021 /* SignUpView.swift */; };
+		B10000010000000000000021 /* RatingSectionCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000022 /* RatingSectionCard.swift */; };
+		B10000010000000000000022 /* AccountSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000023 /* AccountSheet.swift */; };
+		B10000010000000000000023 /* AdminDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000024 /* AdminDashboardView.swift */; };
+		B10000010000000000000024 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = X20000010000000000000001 /* Supabase */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -40,6 +50,15 @@
 		F10000010000000000000013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F10000010000000000000014 /* MediaAudioSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaAudioSessionManager.swift; sourceTree = "<group>"; };
 		F10000010000000000000015 /* PlaybackTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackTracker.swift; sourceTree = "<group>"; };
+		F10000010000000000000016 /* SupabaseBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseBootstrap.swift; sourceTree = "<group>"; };
+		F10000010000000000000017 /* AuthModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthModels.swift; sourceTree = "<group>"; };
+		F10000010000000000000018 /* AuthAndRatingsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthAndRatingsService.swift; sourceTree = "<group>"; };
+		F10000010000000000000019 /* InitialAccessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InitialAccessView.swift; sourceTree = "<group>"; };
+		F10000010000000000000020 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		F10000010000000000000021 /* SignUpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpView.swift; sourceTree = "<group>"; };
+		F10000010000000000000022 /* RatingSectionCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingSectionCard.swift; sourceTree = "<group>"; };
+		F10000010000000000000023 /* AccountSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSheet.swift; sourceTree = "<group>"; };
+		F10000010000000000000024 /* AdminDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminDashboardView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -47,6 +66,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B10000010000000000000024 /* Supabase in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -91,6 +111,7 @@
 				G10000010000000000000009 /* UI */,
 				G10000010000000000000012 /* Media */,
 				G10000010000000000000013 /* Tracking */,
+				G10000010000000000000014 /* Auth */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -134,6 +155,7 @@
 				F10000010000000000000007 /* CinemaWebView.swift */,
 				F10000010000000000000008 /* BrowserSheets.swift */,
 				F10000010000000000000009 /* BrowserScreen.swift */,
+				G10000010000000000000015 /* Auth */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -152,6 +174,29 @@
 				F10000010000000000000015 /* PlaybackTracker.swift */,
 			);
 			path = Tracking;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000014 /* Auth */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000016 /* SupabaseBootstrap.swift */,
+				F10000010000000000000017 /* AuthModels.swift */,
+				F10000010000000000000018 /* AuthAndRatingsService.swift */,
+			);
+			path = Auth;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000015 /* Auth */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000019 /* InitialAccessView.swift */,
+				F10000010000000000000020 /* LoginView.swift */,
+				F10000010000000000000021 /* SignUpView.swift */,
+				F10000010000000000000022 /* RatingSectionCard.swift */,
+				F10000010000000000000023 /* AccountSheet.swift */,
+				F10000010000000000000024 /* AdminDashboardView.swift */,
+			);
+			path = Auth;
 			sourceTree = "<group>";
 		};
 		G10000010000000000000010 /* Resources */ = {
@@ -181,12 +226,16 @@
 				S10000010000000000000001 /* Sources */,
 				F20000010000000000000001 /* Frameworks */,
 				R10000010000000000000001 /* Resources */,
+				E10000010000000000000001 /* Copy SupabaseConfig.plist if present */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			name = DNSFilme;
+			packageProductDependencies = (
+				X20000010000000000000001 /* Supabase */,
+			);
 			productName = DNSFilme;
 			productReference = A20000010000000000000001 /* DNSFilme.app */;
 			productType = "com.apple.product-type.application";
@@ -216,6 +265,9 @@
 				Base,
 			);
 			mainGroup = G10000010000000000000001;
+			packageReferences = (
+				X10000010000000000000001 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+			);
 			productRefGroup = G10000010000000000000003 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -254,10 +306,41 @@
 				B10000010000000000000009 /* BrowserScreen.swift in Sources */,
 				B10000010000000000000013 /* MediaAudioSessionManager.swift in Sources */,
 				B10000010000000000000014 /* PlaybackTracker.swift in Sources */,
+				B10000010000000000000015 /* SupabaseBootstrap.swift in Sources */,
+				B10000010000000000000016 /* AuthModels.swift in Sources */,
+				B10000010000000000000017 /* AuthAndRatingsService.swift in Sources */,
+				B10000010000000000000018 /* InitialAccessView.swift in Sources */,
+				B10000010000000000000019 /* LoginView.swift in Sources */,
+				B10000010000000000000020 /* SignUpView.swift in Sources */,
+				B10000010000000000000021 /* RatingSectionCard.swift in Sources */,
+				B10000010000000000000022 /* AccountSheet.swift in Sources */,
+				B10000010000000000000023 /* AdminDashboardView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		E10000010000000000000001 /* Copy SupabaseConfig.plist if present */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy SupabaseConfig.plist if present";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "DEST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/SupabaseConfig.plist\"\nPLIST=\"${SRCROOT}/DNSFilme/SupabaseConfig.plist\"\nURL_VAL=\"${SUPABASE_URL:-https://ldbgfxgkggcirnoaenmm.supabase.co}\"\nKEY_VAL=\"${SUPABASE_PUBLISHABLE_KEY:-${SUPABASE_ANON_KEY:-}}\"\nif [ -f \"$PLIST\" ]; then\n  cp \"$PLIST\" \"$DEST\"\nelif [ -n \"$KEY_VAL\" ]; then\n  rm -f \"$DEST\"\n  /usr/libexec/PlistBuddy -c \"Add :SUPABASE_URL string ${URL_VAL}\" \"$DEST\"\n  /usr/libexec/PlistBuddy -c \"Add :SUPABASE_PUBLISHABLE_KEY string ${KEY_VAL}\" \"$DEST\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
 		D10000010000000000000001 /* Debug */ = {
@@ -366,6 +449,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		X10000010000000000000001 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/supabase/supabase-swift.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		X20000010000000000000001 /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = X10000010000000000000001 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 	};
 	rootObject = P10000010000000000000001 /* Project object */;
