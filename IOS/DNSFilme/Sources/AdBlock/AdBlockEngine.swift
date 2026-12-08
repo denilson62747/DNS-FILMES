@@ -17,6 +17,9 @@ enum AdBlockEngine {
         "pobreflixtv.com",
         "pobreflix.biz",
         "pobreflix.tv",
+        "pobreflix.vip",
+        "pobreflix.cx",
+        "pobreflix.org",
     ]
 
     static let trustedMediaHosts: Set<String> = [
@@ -52,6 +55,18 @@ enum AdBlockEngine {
         "playerflixapi.com",
         "embedder.net",
         "embed.warezcdn.com",
+        "wolfstream.tv",
+        "dropload.io",
+        "streamvid.net",
+        "fembed.com",
+        "femax20.com",
+        "sendvid.com",
+        "streamlare.com",
+        "hxfile.co",
+        "upstream.to",
+        "streamhub.ink",
+        "streamhub.to",
+        "streamcrypt.net",
         "youtube.com",
         "youtu.be",
         "vimeo.com",
@@ -255,11 +270,20 @@ enum AdBlockEngine {
             return false
         }
 
+        // Never block trusted media player hosts
+        if isTrustedMediaHost(host) {
+            return false
+        }
+
         let isFirstParty = isSiteDomain(host)
-        if !isFirstParty && matchesBlockedDomain(host) {
+        if isFirstParty {
+            return false
+        }
+
+        if matchesBlockedDomain(host) {
             return true
         }
-        if !isFirstParty && matchesRegex(adHostKeywordRegex, in: host) {
+        if matchesRegex(adHostKeywordRegex, in: host) {
             return true
         }
         if matchesRegex(adPathRegex, in: lower) {
@@ -345,7 +369,7 @@ enum AdBlockEngine {
             "^https?://.*/banners?/",
             "^https?://.*/prebid/",
         ]
-        let siteWhitelist = Array(primarySiteDomains)
+        let siteWhitelist = Array(primarySiteDomains.union(trustedMediaHosts))
         for pathFilter in explicitAdPathFilters {
             rules.append([
                 "trigger": [
@@ -388,11 +412,8 @@ enum AdBlockEngine {
             "[class*=\"pixbet\"]",
             "[class*=\"estrelabet\"]",
             "[class*=\"brazino\"]",
-            "[class*=\"banner\"]",
-            "[id*=\"banner\"]",
-            "[class*=\"pub_\"]",
-            "[class*=\"advert\"]",
-            "[id*=\"advert\"]",
+            "[class*=\"advertisement\"]",
+            "[id*=\"advertisement\"]",
             "[data-ad-slot]",
             "[data-google-query-id]",
             "iframe[src*=\"doubleclick\"]",
@@ -414,14 +435,13 @@ enum AdBlockEngine {
             "a[href*=\"brazino\"]",
             "a[href*=\"chillbet\"]",
             "a[href*=\"srv224\"]",
-            "a[href*=\"pixelmesh\"]",
-            "div[style*=\"z-index: 2147483647\"]",
-            "div[style*=\"z-index:999999\"]"
+            "a[href*=\"pixelmesh\"]"
         ].joined(separator: ", ")
 
         rules.append([
             "trigger": [
-                "url-filter": ".*"
+                "url-filter": ".*",
+                "unless-domain": siteWhitelist
             ],
             "action": [
                 "type": "css-display-none",

@@ -4,16 +4,12 @@ enum PageInjectionScripts {
 
     static let adRemovalScript: String = #"""
         (function() {
+            // Never execute inside player subframes
+            if (window.self !== window.top) return;
+
             try {
                 var noop = function() { return null; };
                 window.open = noop;
-                if (Object.defineProperty) {
-                    Object.defineProperty(window, 'open', {
-                        value: noop,
-                        writable: false,
-                        configurable: true
-                    });
-                }
             } catch (e) {}
 
             var styleId = '__pobreflix_ad_shield_css';
@@ -31,8 +27,8 @@ enum PageInjectionScripts {
                     [class*="popunder"], [id*="popunder"], [class*="popup-ad"], [id*="popup-ad"],
                     [class*="floating-ad"], [class*="sticky-ad"], [class*="chillbet"],
                     [class*="betano"], [class*="bet365"], [class*="1xbet"], [class*="blaze"],
-                    [class*="pixbet"], [class*="estrelabet"], [class*="brazino"], [class*="banner"],
-                    [id*="banner"], [class*="pub_"], [class*="advert"], [id*="advert"],
+                    [class*="pixbet"], [class*="estrelabet"], [class*="brazino"],
+                    [class*="advertisement"], [id*="advertisement"],
                     [data-ad-slot], [data-google-query-id],
                     iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[src*="adsterra"],
                     iframe[src*="popads"], iframe[src*="exoclick"], iframe[src*="propeller"],
@@ -40,8 +36,7 @@ enum PageInjectionScripts {
                     iframe[src*="srv224"], iframe[src*="pixelmesh"],
                     a[href*="betano"], a[href*="bet365"], a[href*="1xbet"], a[href*="blaze"],
                     a[href*="pixbet"], a[href*="estrelabet"], a[href*="brazino"], a[href*="chillbet"],
-                    a[href*="srv224"], a[href*="pixelmesh"],
-                    div[style*="z-index: 2147483647"], div[style*="z-index:999999"] {
+                    a[href*="srv224"], a[href*="pixelmesh"] {
                         display: none !important;
                         visibility: hidden !important;
                         height: 0 !important;
@@ -61,6 +56,7 @@ enum PageInjectionScripts {
             }
 
             var adPattern = /(srv\d+\.com|pixelmesh|chillbet|highperformanceformat|topcreativeformat|monetag|adsterra|exoclick|propeller|popads|popcash|betano|bet365|1xbet|blaze|pixbet|estrelabet|brazino)/i;
+            var trustedPlayerPattern = /(embedder|warezcdn|supervideo|filemoon|streamwish|vidhide|dood|mixdrop|uqload|voe|lulustream|mp4upload|youtube|vimeo|playerflixapi)/i;
 
             function cleanSuspiciousNodes() {
                 try {
@@ -69,7 +65,7 @@ enum PageInjectionScripts {
                     for (var k = 0; k < iframes.length; k++) {
                         var ifr = iframes[k];
                         var isrc = (ifr.getAttribute('src') || ifr.getAttribute('data-src') || '').toLowerCase();
-                        if (isrc && adPattern.test(isrc)) {
+                        if (isrc && adPattern.test(isrc) && !trustedPlayerPattern.test(isrc)) {
                             ifr.style.setProperty('display', 'none', 'important');
                             ifr.style.setProperty('pointer-events', 'none', 'important');
                             if (ifr.parentNode) {
@@ -78,39 +74,28 @@ enum PageInjectionScripts {
                         }
                     }
 
-                    var vw = window.innerWidth || 360;
-                    var vh = window.innerHeight || 640;
                     var candidates = document.querySelectorAll('div, section, aside, a');
                     for (var i = 0; i < candidates.length; i++) {
                         var el = candidates[i];
                         if (!el || el.tagName === 'VIDEO') continue;
                         if (el.querySelector && el.querySelector('video')) continue;
 
+                        // Never touch any element inside the player or player options
+                        if (el.closest && (el.closest('[class*="player"]') || el.closest('[id*="player"]') ||
+                            el.closest('.playex') || el.closest('.playbox') || el.closest('#playcontainer') ||
+                            el.closest('.source-box') || el.closest('.pframe') || el.closest('.jwplayer') ||
+                            el.closest('.video-js') || el.closest('.clappr') || el.closest('#playeroptions') ||
+                            el.closest('.dooplay_player_option'))) {
+                            continue;
+                        }
+
                         var cls = (el.className && typeof el.className === 'string') ? el.className.toLowerCase() : '';
                         var id = (el.id && typeof el.id === 'string') ? el.id.toLowerCase() : '';
 
-                        var looksLikePlayer = cls.includes('player') || cls.includes('video') || id.includes('player') || id.includes('video');
-                        if (!looksLikePlayer) {
-                            if (/(^|[-_ ])(ads?|banner|popunder|popup-ad|sponsor|propaganda|anuncio|anuncios|chillbet)([-_ ]|$)/.test(cls) ||
-                                /(^|[-_ ])(ads?|banner|popunder|popup-ad|sponsor|propaganda|anuncio|anuncios|chillbet)([-_ ]|$)/.test(id)) {
-                                el.style.setProperty('display', 'none', 'important');
-                                continue;
-                            }
-                        }
-
-                        var cs = window.getComputedStyle(el);
-                        if (cs && (cs.position === 'fixed' || cs.position === 'absolute')) {
-                            var z = parseInt(cs.zIndex, 10);
-                            if (!isNaN(z) && z >= 99999) {
-                                var rect = el.getBoundingClientRect();
-                                var coversMost = rect.width >= vw * 0.75 && rect.height >= vh * 0.65;
-                                var hasLittleText = (el.innerText || '').trim().length < 5;
-                                var bgTransparent = cs.backgroundColor === 'rgba(0, 0, 0, 0)' || cs.backgroundColor === 'transparent' || parseFloat(cs.opacity) < 0.15;
-                                if (coversMost && hasLittleText && bgTransparent && !el.querySelector('iframe, video, input, button')) {
-                                    el.style.setProperty('display', 'none', 'important');
-                                    el.style.setProperty('pointer-events', 'none', 'important');
-                                }
-                            }
+                        if (/(^|[-_ ])(ad-banner|popunder|popup-ad|sponsor|propaganda|anuncio|anuncios|chillbet)([-_ ]|$)/.test(cls) ||
+                            /(^|[-_ ])(ad-banner|popunder|popup-ad|sponsor|propaganda|anuncio|anuncios|chillbet)([-_ ]|$)/.test(id)) {
+                            el.style.setProperty('display', 'none', 'important');
+                            continue;
                         }
                     }
 
@@ -119,7 +104,7 @@ enum PageInjectionScripts {
                         var a = links[j];
                         var href = (a.getAttribute('href') || '').toLowerCase();
                         if (href && !href.includes('pobreflix') && !href.startsWith('#') && !href.startsWith('/')) {
-                            if (adPattern.test(href) || /(bet|casino|tigre|tigrinho|ads|track|click|promo|aff|short|ouo)/.test(href)) {
+                            if (adPattern.test(href) || /(betano|bet365|1xbet|blaze|pixbet|chillbet|srv\d+\.com)/.test(href)) {
                                 a.style.setProperty('display', 'none', 'important');
                             }
                         }
@@ -134,7 +119,7 @@ enum PageInjectionScripts {
                     while (target && target !== document) {
                         if (target.tagName === 'A') {
                             var href = (target.getAttribute('href') || '').toLowerCase();
-                            if (href && adPattern.test(href)) {
+                            if (href && adPattern.test(href) && !trustedPlayerPattern.test(href)) {
                                 ev.preventDefault();
                                 ev.stopPropagation();
                                 return false;
@@ -219,11 +204,34 @@ enum PageInjectionScripts {
                     header, nav, .header, .navbar, footer, .footer {
                         background-color: #0a0a0a !important;
                     }
-                    .player, .video-player, .embed-responsive, [class*="player-box"], [id*="player"] {
-                        max-width: 100% !important;
+                    .playex, .playbox, #playcontainer, .source-box, .pframe, [class*="player-box"], [id*="player"], .embed-responsive, .player, .video-player {
+                        position: relative !important;
+                        width: 100% !important;
+                        min-height: 230px !important;
+                        aspect-ratio: 16 / 9 !important;
                         background-color: #000000 !important;
+                        overflow: hidden !important;
+                        display: block !important;
+                        visibility: visible !important;
+                        opacity: 1 !important;
                     }
-                    button, a.btn, .btn, .episode, [class*="ep-"], [class*="server"] {
+                    .playex iframe, .playbox iframe, #playcontainer iframe, .source-box iframe, .pframe iframe,
+                    iframe[src*="embed"], iframe[src*="player"], iframe[src*="video"], iframe[src*="warez"],
+                    iframe[src*="supervideo"], iframe[src*="stream"], iframe[src*="filemoon"] {
+                        position: absolute !important;
+                        top: 0 !important;
+                        left: 0 !important;
+                        width: 100% !important;
+                        height: 100% !important;
+                        min-height: 230px !important;
+                        border: none !important;
+                        display: block !important;
+                        visibility: visible !important;
+                        opacity: 1 !important;
+                        pointer-events: auto !important;
+                        z-index: 2 !important;
+                    }
+                    button, a.btn, .btn, .episode, [class*="ep-"], [class*="server"], .dooplay_player_option {
                         min-height: 40px;
                     }
                     input[type="text"], input[type="search"], select {
@@ -247,17 +255,24 @@ enum PageInjectionScripts {
 
             function optimizeEmbeds() {
                 try {
-                    var vw = window.innerWidth || document.documentElement.clientWidth || 360;
                     var iframes = document.querySelectorAll('iframe');
                     for (var i = 0; i < iframes.length; i++) {
                         var f = iframes[i];
-                        var w = parseInt(f.getAttribute('width') || '0', 10);
-                        if (w > vw - 16 || f.offsetWidth > vw) {
-                            f.style.width = '100%';
-                            if (!f.style.aspectRatio) {
-                                f.style.aspectRatio = '16 / 9';
-                                f.style.height = 'auto';
-                            }
+                        var src = (f.getAttribute('src') || '').toLowerCase();
+                        var isPlayer = src.includes('embed') || src.includes('player') || src.includes('video') ||
+                            src.includes('warez') || src.includes('supervideo') || src.includes('stream') ||
+                            src.includes('filemoon') || (f.closest && (f.closest('.playex') || f.closest('#playcontainer') || f.closest('.source-box') || f.closest('.pframe')));
+                        if (isPlayer) {
+                            f.style.setProperty('width', '100%', 'important');
+                            f.style.setProperty('height', '100%', 'important');
+                            f.style.setProperty('min-height', '230px', 'important');
+                            f.style.setProperty('display', 'block', 'important');
+                            f.style.setProperty('visibility', 'visible', 'important');
+                            f.style.setProperty('opacity', '1', 'important');
+                            f.style.setProperty('pointer-events', 'auto', 'important');
+                            f.setAttribute('allowfullscreen', 'true');
+                            f.setAttribute('webkitallowfullscreen', 'true');
+                            f.setAttribute('mozallowfullscreen', 'true');
                         }
                     }
                 } catch (e) {}

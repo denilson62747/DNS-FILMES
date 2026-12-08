@@ -40,6 +40,9 @@ struct CinemaWebView: UIViewRepresentable {
         config.allowsAirPlayForMediaPlayback = true
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        if #available(iOS 15.4, *) {
+            config.preferences.isElementFullscreenEnabled = true
+        }
 
         let userContentController = WKUserContentController()
         let bridgeHandler = WeakScriptMessageHandler(delegate: context.coordinator)
@@ -181,14 +184,14 @@ struct CinemaWebView: UIViewRepresentable {
                     WKUserScript(
                         source: PageInjectionScripts.adRemovalScript,
                         injectionTime: .atDocumentStart,
-                        forMainFrameOnly: false
+                        forMainFrameOnly: true
                     )
                 )
                 controller.addUserScript(
                     WKUserScript(
                         source: PageInjectionScripts.adRemovalScript,
                         injectionTime: .atDocumentEnd,
-                        forMainFrameOnly: false
+                        forMainFrameOnly: true
                     )
                 )
             }
@@ -472,6 +475,14 @@ struct CinemaWebView: UIViewRepresentable {
                     decisionHandler(.cancel)
                     return
                 }
+            }
+
+            let targetHost = targetURL.host.map { AdBlockEngine.normalizeHost($0) }
+
+            // Allow trusted video player hosts immediately
+            if AdBlockEngine.isTrustedMediaHost(targetHost) {
+                decisionHandler(.allow)
+                return
             }
 
             let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
