@@ -174,6 +174,12 @@ enum AdBlockEngine {
         "ouo.io",
         "ouo.press",
         "bc.vc",
+        // Additional redirect & ad banner servers from user report
+        "srv224.com",
+        "pixelmeshweb.com",
+        "chillbet.com",
+        "chillbet.bet",
+        "chillbet",
         // Betting / Casino / Common Brazilian spam redirects
         "betano.com",
         "bet365.com",
