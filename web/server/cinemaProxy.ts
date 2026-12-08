@@ -380,13 +380,14 @@ function buildInjectedBridgeScript(opts: {
       var mobCss = document.createElement('style');
       mobCss.id = '__pobreflix_mobile_opt_css';
       mobCss.textContent = [
-        'html,body{background-color:#080808!important;color:#ffffff!important;max-width:100vw!important;overflow-x:hidden!important;-webkit-tap-highlight-color:transparent!important;box-sizing:border-box!important;}',
+        'html,body{background-color:#080808!important;color:#ffffff!important;max-width:100vw!important;overflow-x:hidden!important;-webkit-tap-highlight-color:transparent!important;box-sizing:border-box!important;padding-bottom:96px!important;}',
         '*,*::before,*::after{box-sizing:border-box!important;}',
         'header,nav,.header,.navbar,footer,.footer{background-color:#0c0c0c!important;border-color:#1a1a1a!important;}',
         '.card{background:#141414!important;border:1px solid #1f1f1f!important;box-shadow:0 6px 18px rgba(0,0,0,0.65)!important;}',
         '.card:hover{box-shadow:0 0 18px rgba(229,9,20,0.45)!important;}',
         '.btn-audio.ativo,.btn-canal.ativo,.temporada-btn.active{background:#E50914!important;border-color:#E50914!important;color:#ffffff!important;}',
         '.playex iframe,.playbox iframe,#playcontainer iframe,#player-iframe,.source-box iframe,.pframe iframe{max-width:100%!important;width:100%!important;aspect-ratio:16/9!important;min-height:220px!important;border:none!important;border-radius:10px!important;}',
+        'main,#main,#content,.content,.container,.site-content,.home-content,.posts{padding-bottom:96px!important;}',
         '::-webkit-scrollbar{width:4px;height:4px;}::-webkit-scrollbar-thumb{background:#E50914;border-radius:4px;}'
       ].join('');
       target.appendChild(mobCss);

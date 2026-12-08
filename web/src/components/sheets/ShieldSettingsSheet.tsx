@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   ChevronRight,
   Clock,
-  Globe,
   Heart,
   Link2,
   Maximize2,
@@ -114,15 +113,6 @@ export const ShieldSettingsSheet: React.FC<ShieldSettingsSheetProps> = ({
   onOpenAccount,
   onGuestRatingBlocked,
 }) => {
-  const [urlInput, setUrlInput] = useState(viewModel.currentURL);
-
-  const handleNavigateURL = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!urlInput.trim()) return;
-    viewModel.loadURL(urlInput);
-    onDismiss();
-  };
-
   return (
     <div className="sheet-inner">
       {/* Header */}
@@ -212,42 +202,6 @@ export const ShieldSettingsSheet: React.FC<ShieldSettingsSheetProps> = ({
         />
       </div>
 
-      {/* Direct URL Navigation inside browser */}
-      <form
-        onSubmit={handleNavigateURL}
-        className="sheet-card"
-        style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, color: '#B3B3B3' }}>
-          <Globe size={13} color="#FF3B45" />
-          <span>Navegar no Browser DENFLIX</span>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <input
-            type="url"
-            value={urlInput}
-            onChange={(e) => setUrlInput(e.target.value)}
-            placeholder="https://www.pobreflixtv.now/..."
-            className="web-url-input"
-          />
-          <button
-            type="submit"
-            className="font-outfit"
-            style={{
-              height: 36,
-              padding: '0 14px',
-              borderRadius: 10,
-              background: '#E50914',
-              color: '#FFFFFF',
-              fontSize: 12,
-              fontWeight: 700,
-              flexShrink: 0,
-            }}
-          >
-            Abrir
-          </button>
-        </div>
-      </form>
 
       {/* Minha Conta */}
       <button

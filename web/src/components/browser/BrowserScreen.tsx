@@ -46,12 +46,6 @@ interface BrowserScreenProps {
 
 export const BrowserScreen: React.FC<BrowserScreenProps> = ({ viewModel, auth }) => {
   const [onboardingRoute, setOnboardingRoute] = useState<OnboardingRoute>('welcome');
-  const [showUrlBar, setShowUrlBar] = useState<boolean>(false);
-  const [urlDraft, setUrlDraft] = useState<string>(viewModel.currentURL);
-
-  useEffect(() => {
-    setUrlDraft(viewModel.currentURL);
-  }, [viewModel.currentURL]);
 
   useEffect(() => {
     if (auth.isAuthenticated) {
@@ -109,13 +103,6 @@ export const BrowserScreen: React.FC<BrowserScreenProps> = ({ viewModel, auth })
   }
 
   const isMyListOpen = viewModel.activeSheet === 'bookmarks';
-
-  const handleSubmitUrl = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!urlDraft.trim()) return;
-    viewModel.loadURL(urlDraft);
-    setShowUrlBar(false);
-  };
 
   // No navegador web, sandbox sem allow-popups bloqueia popunders quando AdBlock/RedirectBlock estão ativos
   const iframeSandbox = viewModel.adBlockEnabled
@@ -196,33 +183,6 @@ export const BrowserScreen: React.FC<BrowserScreenProps> = ({ viewModel, auth })
 
       {/* Central Browser Viewport */}
       <main className="browser-viewport">
-        {!viewModel.focusModeEnabled && showUrlBar && (
-          <form className="web-url-bar" onSubmit={handleSubmitUrl}>
-            <input
-              type="url"
-              value={urlDraft}
-              onChange={(e) => setUrlDraft(e.target.value)}
-              placeholder="Digite ou cole a URL do filme ou série..."
-              className="web-url-input"
-            />
-            <button
-              type="submit"
-              className="font-outfit"
-              style={{
-                height: 36,
-                padding: '0 14px',
-                borderRadius: 10,
-                background: '#E50914',
-                color: '#FFFFFF',
-                fontSize: 12,
-                fontWeight: 700,
-              }}
-            >
-              Ir
-            </button>
-          </form>
-        )}
-
         <div className="browser-desktop-wrapper">
           {viewModel.isKnownFrameBlocked ? (
             <div className="frame-blocked-overlay">
@@ -276,33 +236,6 @@ export const BrowserScreen: React.FC<BrowserScreenProps> = ({ viewModel, auth })
                   <span>Abrir em nova aba</span>
                 </button>
 
-                <form onSubmit={handleSubmitUrl} style={{ width: '100%', display: 'flex', gap: 8, marginTop: 4 }}>
-                  <input
-                    type="url"
-                    value={urlDraft}
-                    onChange={(e) => setUrlDraft(e.target.value)}
-                    placeholder="Colar URL de filme, série ou player..."
-                    className="web-url-input"
-                    style={{ height: 42 }}
-                  />
-                  <button
-                    type="submit"
-                    className="font-outfit"
-                    style={{
-                      height: 42,
-                      padding: '0 14px',
-                      borderRadius: 10,
-                      background: '#121212',
-                      border: '1px solid #222222',
-                      color: '#FFFFFF',
-                      fontSize: 12,
-                      fontWeight: 700,
-                    }}
-                  >
-                    Ir
-                  </button>
-                </form>
-
                 <button
                   type="button"
                   onClick={() => viewModel.setForceIframeMode(true)}
@@ -327,70 +260,33 @@ export const BrowserScreen: React.FC<BrowserScreenProps> = ({ viewModel, auth })
               </div>
             </div>
           ) : (
-            <>
-              <iframe
-                key={`${viewModel.iframeTargetURL}-${viewModel.reloadNonce}`}
-                src={viewModel.iframeTargetURL}
-                title={viewModel.pageTitle || 'DENFLIX Navegador'}
-                className={`browser-iframe ${viewModel.desktopModeEnabled ? 'browser-iframe-desktop' : ''}`}
-                sandbox={iframeSandbox}
-                allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-                allowFullScreen
-                referrerPolicy="no-referrer-when-downgrade"
-                onLoad={(e) => {
-                  if (viewModel.isProxiedSite && !viewModel.forceIframeMode) {
-                    try {
-                      const doc = e.currentTarget.contentDocument;
-                      const isProxyDoc = Boolean(
-                        doc?.querySelector('meta[name="denflix-proxy-origin"], meta[name="denflix-proxy-error"]')
-                      );
-                      viewModel.onIframeLoaded(isProxyDoc);
-                      return;
-                    } catch {
-                      viewModel.onIframeLoaded(false);
-                      return;
-                    }
+            <iframe
+              key={`${viewModel.iframeTargetURL}-${viewModel.reloadNonce}`}
+              src={viewModel.iframeTargetURL}
+              title={viewModel.pageTitle || 'DENFLIX Navegador'}
+              className={`browser-iframe ${viewModel.desktopModeEnabled ? 'browser-iframe-desktop' : ''}`}
+              sandbox={iframeSandbox}
+              allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+              allowFullScreen
+              referrerPolicy="no-referrer-when-downgrade"
+              onLoad={(e) => {
+                if (viewModel.isProxiedSite && !viewModel.forceIframeMode) {
+                  try {
+                    const doc = e.currentTarget.contentDocument;
+                    const isProxyDoc = Boolean(
+                      doc?.querySelector('meta[name="denflix-proxy-origin"], meta[name="denflix-proxy-error"]')
+                    );
+                    viewModel.onIframeLoaded(isProxyDoc);
+                    return;
+                  } catch {
+                    viewModel.onIframeLoaded(false);
+                    return;
                   }
-                  viewModel.onIframeLoaded(true);
-                }}
-                onError={() => viewModel.onIframeError()}
-              />
-
-              {!viewModel.focusModeEnabled && !viewModel.hasError && (
-                <div className="web-floating-tools">
-                  <button
-                    type="button"
-                    className="web-floating-pill"
-                    onClick={() => setShowUrlBar((v) => !v)}
-                    aria-label="Abrir barra de URL"
-                  >
-                    <Globe size={12} color="#FF3B45" />
-                    <span>URL</span>
-                  </button>
-
-                  {viewModel.isDetailPage && (
-                    <button
-                      type="button"
-                      className="web-floating-pill"
-                      onClick={() => viewModel.setDetailOverlayOpen(!viewModel.detailOverlayOpen)}
-                    >
-                      <Heart size={12} color="#FF3B45" />
-                      <span>Detalhes</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    className="web-floating-pill"
-                    onClick={() => viewModel.openExternalTab()}
-                    aria-label="Abrir site em nova aba"
-                  >
-                    <ExternalLink size={12} color="#FFFFFF" />
-                    <span>Nova aba</span>
-                  </button>
-                </div>
-              )}
-            </>
+                }
+                viewModel.onIframeLoaded(true);
+              }}
+              onError={() => viewModel.onIframeError()}
+            />
           )}
 
           {/* Tela de Detalhes dedicada (quando aberta a partir da barra contextual ou URL de detalhes) */}
