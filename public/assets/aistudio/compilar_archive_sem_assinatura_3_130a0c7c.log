@@ -1,0 +1,19 @@
+Command line invocation:
+    /Applications/Xcode-27.2.app/Contents/Developer/usr/bin/xcodebuild -project DNSFilme.xcodeproj -scheme DNSFilme -configuration Release -sdk iphoneos -archivePath build/DNSFilme.xcarchive CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO archive
+
+Build settings from command line:
+    CODE_SIGN_IDENTITY = 
+    CODE_SIGNING_ALLOWED = NO
+    CODE_SIGNING_REQUIRED = NO
+    SDKROOT = iphoneos27.2
+
+2026-12-08 01:29:51.916 xcodebuild[1159:9474] Writing error result bundle to /var/folders/w2/rrf5p87d1bbfyphxc7jdnyvh0000gn/T/ResultBundle_2026-08-12_01-29-0051.xcresult
+xcodebuild: error: Unable to read project 'DNSFilme.xcodeproj'.
+	Reason: Could not open “DNSFilme”
+
+
+	An object with ID “D10000010000000000000001” has an unknown class name “PBXBuildConfiguration”.
+
+These types of problems are typically introduced by invalid version control conflict resolutions, and project changes from external tools.
+
+Open the project file in a text editor to resolve the failure.
