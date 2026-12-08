@@ -119,6 +119,44 @@ export const BrowserScreen: React.FC<BrowserScreenProps> = ({ viewModel, auth })
           <div className="top-cinema-row">
             <button
               type="button"
+              className="top-cinema-brand-btn"
+              onClick={viewModel.navigateHome}
+              aria-label="Ir para o início do DENFLIX"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                marginRight: 6,
+                flexShrink: 0,
+              }}
+            >
+              <img
+                src="/assets/denflix-logo.png"
+                alt="DENFLIX"
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 8,
+                  objectFit: 'cover',
+                  border: '1.2px solid rgba(229, 9, 20, 0.6)',
+                  boxShadow: '0 2px 8px rgba(229, 9, 20, 0.3)',
+                }}
+              />
+              <span
+                className="font-outfit"
+                style={{
+                  fontSize: 18,
+                  fontWeight: 800,
+                  color: '#E50914',
+                  letterSpacing: '0.8px',
+                }}
+              >
+                DENFLIX
+              </span>
+            </button>
+
+            <button
+              type="button"
               className="stats-pill-btn"
               onClick={() => viewModel.openSheet('history')}
               aria-label="Abrir histórico e estatísticas reais"

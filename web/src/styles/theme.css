@@ -477,6 +477,23 @@ button:disabled {
   min-height: 52px;
 }
 
+.top-cinema-brand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+  flex-shrink: 0;
+}
+
+.top-cinema-brand-btn:hover {
+  opacity: 0.9;
+}
+
+.top-cinema-brand-btn:active {
+  transform: scale(0.97);
+}
+
 .stats-pill-btn {
   display: inline-flex;
   align-items: center;
@@ -485,9 +502,15 @@ button:disabled {
   background: var(--bg-surface-elevated);
   border: 1px solid var(--divider-subtle);
   border-radius: 10px;
-  max-width: calc(100vw - 116px);
-  overflow: hidden;
+  max-width: calc(100vw - 230px);
+  overflow-x: auto;
+  scrollbar-width: none;
   transition: background-color 0.15s ease;
+  flex-shrink: 1;
+}
+
+.stats-pill-btn::-webkit-scrollbar {
+  display: none;
 }
 
 .stats-pill-btn:hover {

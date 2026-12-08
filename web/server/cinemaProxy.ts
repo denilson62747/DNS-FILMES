@@ -34,12 +34,77 @@ function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
 const AD_DOMAINS_REGEX =
   /(betano|bet365|1xbet|blaze\.com|pixbet|estrelabet|brazino|adsterra|exoclick|popads|propellerads|doubleclick|googlesyndication|highperformanceformat|topcreativeformat)/i;
 
+const INSTAGRAM_URL = 'https://www.instagram.com/denilson_13sp/';
+const TAGLINE_NEW =
+  'O seu cinema, onde você estiver! Filmes, séries e entretenimento na palma da sua mão';
+
+/**
+ * Server-side string transformation to replace Pobreflix/PobrePlay/DNS Filme branding
+ * with DENFLIX across HTML content before it reaches the client.
+ */
+function sanitizeServerHtml(html: string): string {
+  let result = html;
+
+  // 1. Strip anti-embedding / frame-busting scripts and meta CSP/X-Frame-Options
+  result = result.replace(
+    /<meta[^>]+http-equiv\s*=\s*["']?(?:content-security-policy|x-frame-options)["']?[^>]*>/gi,
+    ''
+  );
+  result = result.replace(
+    /\b(window\.)?top\.location(\.href)?\s*=/g,
+    '/* blocked framebuster */ window.__dummy_loc ='
+  );
+  result = result.replace(
+    /\b(window\.)?parent\.location(\.href)?\s*=/g,
+    '/* blocked framebuster */ window.__dummy_loc ='
+  );
+
+  // 2. Replace title occurrences
+  result = result.replace(/<title>([\s\S]*?)<\/title>/gi, (_match, titleContent: string) => {
+    let sanitizedTitle = titleContent
+      .replace(/pobreflix(\s*tv)?(\.(now|com|tv|biz))?/gi, 'DENFLIX')
+      .replace(/pobre\s*play/gi, 'DENFLIX')
+      .replace(/dns\s*filme/gi, 'DENFLIX')
+      .replace(
+        /assistir\s+filmes\s+online\s+e\s+s[ée]ries\s+gr[aá]tis(\s+em)?\s+hd/gi,
+        TAGLINE_NEW
+      );
+    return `<title>${sanitizedTitle}</title>`;
+  });
+
+  // 3. Replace text & logo representations in header / navbar
+  result = result.replace(
+    /<(div|h1|h2)[^>]*class=["'][^"']*\blogo\b[^"']*["'][^>]*>([\s\S]*?)<\/\1>/gi,
+    () => {
+      return `<div class="logo"><a href="https://www.pobreflixtv.now/" style="display:inline-flex;align-items:center;gap:8px;text-decoration:none;"><img src="/assets/denflix-logo.png" style="width:34px;height:34px;border-radius:8px;object-fit:cover;border:1.2px solid rgba(229,9,20,0.6);" alt="DENFLIX"><span style="font-family:'Outfit',-apple-system,sans-serif;font-weight:800;font-size:22px;letter-spacing:1px;color:#E50914;">DENFLIX</span></a></div>`;
+    }
+  );
+
+  // 4. Replace explicit mentions in text and attributes
+  result = result
+    .replace(/pobreflix(\s*tv)?(\.(now|com|tv|biz))?/gi, 'DENFLIX')
+    .replace(/pobre\s*play/gi, 'DENFLIX')
+    .replace(/dns\s*filme/gi, 'DENFLIX')
+    .replace(
+      /assistir\s+filmes\s+online\s+e\s+s[ée]ries\s+gr[aá]tis(\s+em)?\s+hd/gi,
+      TAGLINE_NEW
+    )
+    .replace(
+      /(https?:\/\/)?(www\.)?(discord\.gg|discord\.com\/invite)\/[^\s<"']+/gi,
+      INSTAGRAM_URL
+    )
+    .replace(/entre\s+no\s+nosso\s+discord/gi, 'Siga no Instagram @denilson_13sp')
+    .replace(/\bdiscord\b/gi, '@denilson_13sp');
+
+  return result;
+}
+
 /**
  * Cinema Proxy Handler:
- * Proxies external streaming and catalog pages to allow embedding inside the DENFLIX web app.
+ * Proxies streaming & catalog pages to allow embedding inside the DENFLIX web app.
  * Strips frame-busting & X-Frame-Options headers, neutralizes intrusive pop-ups,
  * rewrites links & internal AJAX player calls (e.g. DooPlay canal switching), and injects
- * the DENFLIX responsive dark cinema styling and postMessage communication bridge.
+ * the DENFLIX responsive dark cinema styling, branding replacement, and postMessage communication bridge.
  */
 export async function handleCinemaProxyRequest(
   req: ProxyRequest,
@@ -64,7 +129,6 @@ export async function handleCinemaProxyRequest(
   const adBlock = params.get('adblock') !== '0';
   const strictRedirect = params.get('redirect') !== '0';
   const mobile = params.get('mobile') !== '0';
-  const pip = params.get('pip') !== '0';
 
   if (!targetParam) {
     res.statusCode = 400;
@@ -104,7 +168,7 @@ export async function handleCinemaProxyRequest(
     return;
   }
 
-  // Read request payload for POST/PUT if present (e.g. AJAX requests)
+  // Read request payload for POST/PUT if present (e.g. AJAX requests for player servers)
   let requestBody: Uint8Array | undefined;
   if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
     const chunks: Uint8Array[] = [];
@@ -173,7 +237,7 @@ export async function handleCinemaProxyRequest(
     contentType.toLowerCase().includes('text/html') ||
     contentType.toLowerCase().includes('application/xhtml+xml');
 
-  // If asset or non-HTML resource, pass directly through
+  // If asset or non-HTML resource (images, fonts, scripts, streams, json), stream directly
   if (!isHtml) {
     res.statusCode = response.status;
     res.setHeader('Content-Type', contentType || 'application/octet-stream');
@@ -201,23 +265,12 @@ export async function handleCinemaProxyRequest(
     }
   }
 
-  let html = await response.text();
+  let rawHtml = await response.text();
 
-  // 1. Strip anti-embedding / frame-busting scripts and meta CSP/X-Frame-Options
-  html = html.replace(
-    /<meta[^>]+http-equiv\s*=\s*["']?(?:content-security-policy|x-frame-options)["']?[^>]*>/gi,
-    ''
-  );
-  html = html.replace(
-    /\b(window\.)?top\.location(\.href)?\s*=/g,
-    '/* blocked framebuster */ window.__dummy_loc ='
-  );
-  html = html.replace(
-    /\b(window\.)?parent\.location(\.href)?\s*=/g,
-    '/* blocked framebuster */ window.__dummy_loc ='
-  );
+  // Perform server-side brand sanitization on the HTML text
+  let html = sanitizeServerHtml(rawHtml);
 
-  // 2. Build Injected Stylesheet (AdBlock + Cinema Dark Theme + Responsive Players & Channels)
+  // Build Ad Removal CSS
   const adBlockCss = adBlock
     ? `
       ins.adsbygoogle, .adsbygoogle, [id^="google_ads"], [id^="div-gpt-ad"],
@@ -241,6 +294,7 @@ export async function handleCinemaProxyRequest(
     `
     : '';
 
+  // Build DENFLIX Netflix-inspired Dark Cinema Styling (Restoring carousels, cards, hero, channels & players)
   const mobileOptCss = mobile
     ? `
       html, body {
@@ -249,19 +303,147 @@ export async function handleCinemaProxyRequest(
         max-width: 100vw !important;
         overflow-x: hidden !important;
         -webkit-text-size-adjust: 100% !important;
+        -webkit-tap-highlight-color: transparent !important;
+        scroll-behavior: smooth !important;
+        box-sizing: border-box !important;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
       }
       *, *::before, *::after {
         box-sizing: border-box !important;
       }
-      /* Channel & Player Selector Tabs (DooPlay, etc.) */
+      img, video, canvas, svg {
+        max-width: 100% !important;
+        height: auto;
+      }
+      .container, .wrapper, .content, main, #main, #content, .page, .site-content {
+        max-width: 100% !important;
+        padding-left: 10px !important;
+        padding-right: 10px !important;
+        background-color: #080808 !important;
+      }
+      header, nav, .header, .navbar {
+        background-color: #0c0c0c !important;
+        border-bottom: 1px solid #1a1a1a !important;
+      }
+      .header .logo, header .logo, .nav .logo {
+        display: flex !important;
+        align-items: center !important;
+      }
+
+      /* Section Headers with Netflix Red Indicator */
+      .items h2, .starring h2, .widget_related h2, #archive-content h2, .content-k h2, header h2, .top-imdb-list h3 {
+        font-size: 16px !important;
+        font-weight: 700 !important;
+        color: #FFFFFF !important;
+        letter-spacing: -0.2px !important;
+        margin: 20px 4px 8px !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+      }
+      .items h2::before, .starring h2::before, .widget_related h2::before, #archive-content h2::before, header h2::before, .top-imdb-list h3::before {
+        content: "" !important;
+        display: inline-block !important;
+        width: 3.5px !important;
+        height: 16px !important;
+        background-color: #E50914 !important;
+        border-radius: 2px !important;
+      }
+
+      /* Netflix Horizontal Carousels on Home */
+      .home .items, .items.featured, .slider-movies, .content .items:not(.grid-view) {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        scroll-snap-type: x mandatory !important;
+        gap: 12px !important;
+        padding: 6px 4px 16px !important;
+        scrollbar-width: none !important;
+        -webkit-overflow-scrolling: touch !important;
+      }
+      .home .items::-webkit-scrollbar, .items.featured::-webkit-scrollbar, .slider-movies::-webkit-scrollbar {
+        display: none !important;
+      }
+
+      /* Netflix Dark Item Cards */
+      .home article.item, .items.featured article.item {
+        flex: 0 0 120px !important;
+        max-width: 125px !important;
+        scroll-snap-align: start !important;
+        background-color: #141414 !important;
+        border-radius: 10px !important;
+        overflow: hidden !important;
+        border: 1px solid #1f1f1f !important;
+        transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.2s !important;
+      }
+      article.item:hover {
+        transform: translateY(-2px) !important;
+        border-color: #333333 !important;
+      }
+      article.item:active {
+        transform: scale(0.96) !important;
+      }
+      article.item .poster img {
+        border-radius: 9px 9px 0 0 !important;
+        width: 100% !important;
+        aspect-ratio: 2 / 3 !important;
+        object-fit: cover !important;
+      }
+      article.item .data h3, article.item .data h3 a {
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        color: #FFFFFF !important;
+        padding: 6px 8px 2px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        display: block !important;
+      }
+      article.item .data span {
+        font-size: 10px !important;
+        color: #808080 !important;
+        padding: 0 8px 6px !important;
+        display: block !important;
+      }
+
+      /* Catalog & Archive 3-Column Poster Grid */
+      body.archive .items, body.blog .items, .search-results .items {
+        display: grid !important;
+        grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)) !important;
+        gap: 10px !important;
+        padding: 8px 2px !important;
+      }
+      body.archive article.item, .search-results article.item {
+        flex: none !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        background-color: #141414 !important;
+        border-radius: 10px !important;
+        border: 1px solid #1f1f1f !important;
+        overflow: hidden !important;
+      }
+
+      /* Cinematic Hero Billboard on Home */
+      #slider, .slider, .featured, .items_hero {
+        position: relative !important;
+        border-radius: 14px !important;
+        overflow: hidden !important;
+        margin: 8px 0 16px !important;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8) !important;
+        border: 1px solid #1f1f1f !important;
+        background: #101010 !important;
+      }
+
+      /* Channel & Server Selector Pills (Preserving Canal 1, Canal 2, Dublado, Legendado) */
       #playeroptions, .dooplay_player_option {
         display: flex !important;
         flex-wrap: nowrap !important;
         overflow-x: auto !important;
         gap: 8px !important;
-        padding: 8px 0 !important;
+        padding: 10px 0 !important;
         scrollbar-width: none !important;
+        -webkit-overflow-scrolling: touch !important;
       }
       #playeroptions::-webkit-scrollbar, .dooplay_player_option::-webkit-scrollbar {
         display: none !important;
@@ -277,6 +459,14 @@ export async function handleCinemaProxyRequest(
         white-space: nowrap !important;
         cursor: pointer !important;
         transition: all 0.2s !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        pointer-events: auto !important;
+      }
+      #playeroptions li:hover, .dooplay_player_option li:hover {
+        background: #252525 !important;
+        color: #FFFFFF !important;
       }
       #playeroptions li.active, .dooplay_player_option li.active {
         background: #E50914 !important;
@@ -284,15 +474,20 @@ export async function handleCinemaProxyRequest(
         border-color: #E50914 !important;
         box-shadow: 0 2px 10px rgba(229, 9, 20, 0.4) !important;
       }
-      /* Responsive video player containers */
+
+      /* Responsive Video Player Containers & PLAY Button (Preserved) */
       .player, .video-player, .embed-responsive, [class*="player-box"], [id*="player"],
       .playex, .playbox, #playcontainer, .source-box, .pframe {
         max-width: 100% !important;
         background-color: #000000 !important;
+        position: relative !important;
+        border-radius: 10px !important;
+        overflow: hidden !important;
+        pointer-events: auto !important;
       }
       .playex iframe, .playbox iframe, #playcontainer iframe, .source-box iframe, .pframe iframe,
       iframe[src*="embed"], iframe[src*="player"], iframe[src*="video"], iframe[src*="warez"],
-      iframe[src*="supervideo"], iframe[src*="stream"], iframe[src*="filemoon"] {
+      iframe[src*="supervideo"], iframe[src*="stream"], iframe[src*="filemoon"], iframe[src*="plenoflu"] {
         max-width: 100% !important;
         width: 100% !important;
         aspect-ratio: 16 / 9;
@@ -300,17 +495,56 @@ export async function handleCinemaProxyRequest(
         border: none !important;
         border-radius: 8px !important;
         pointer-events: auto !important;
+        display: block !important;
+      }
+      .playex .player_control, #playcontainer .play_button, .play_button, .play-btn, [class*="play"] {
+        pointer-events: auto !important;
+        cursor: pointer !important;
+      }
+
+      button, a.btn, .btn, .episode, [class*="ep-"], [class*="server"], .dooplay_player_option {
+        min-height: 40px;
+        border-radius: 8px;
+      }
+      input[type="text"], input[type="search"], select {
+        font-size: 15px !important;
+        max-width: 100% !important;
+        background-color: #141414 !important;
+        color: #FFFFFF !important;
+        border: 1px solid #2A2A2A !important;
+        border-radius: 8px !important;
+        padding: 8px 12px !important;
+      }
+      ::-webkit-scrollbar {
+        width: 4px;
+        height: 4px;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #E50914;
+        border-radius: 4px;
+      }
+
+      /* Clean Footer styling */
+      footer.main, .dt_footer, .footer, [class*="footer-info"] {
+        background-color: #0c0c0c !important;
+        border-top: 1px solid #1a1a1a !important;
+        color: #666666 !important;
       }
     `
     : '';
 
-  // 3. Build Injected JavaScript Bridge
-  const bridgeScript = `
+  // Build Comprehensive Client-Side Injection Script (Branding + Hero + Channels/AJAX + Bridge)
+  const injectionScript = `
     <script>
       (function() {
         window.__DENFLIX_PROXIED__ = true;
+        var INSTA_URL = 'https://www.instagram.com/denilson_13sp/';
+        var TAGLINE_NEW = 'O seu cinema, onde você estiver! Filmes, séries e entretenimento na palma da sua mão';
 
-        // Notifica informações da página ao DENFLIX
+        // Check if current document is an embedded video player iframe
+        var isEmbedPlayer = /(embedder|warezcdn|plenoflu|playerflix|filemoon|supervideo)/i.test(window.location.href);
+
+        // Notifies page title to parent DENFLIX SPA
         function sendPageInfo() {
           var t = document.title || '';
           if (t && window.parent && window.parent !== window) {
@@ -323,7 +557,7 @@ export async function handleCinemaProxyRequest(
           sendPageInfo();
         }
 
-        // Neutraliza pop-ups e pop-unders automáticos
+        // Neutralize popups and popunders
         try {
           window.open = function() {
             if (window.parent && window.parent !== window) {
@@ -333,8 +567,168 @@ export async function handleCinemaProxyRequest(
           };
         } catch (e) {}
 
-        // Intercepta cliques em links do catálogo para navegação integrada
+        // Enhanced Hero Billboard with Action Buttons (▶ Assistir & ℹ Mais informações)
+        function enhanceHeroBanner() {
+          if (isEmbedPlayer) return;
+          try {
+            var slider = document.querySelector('#slider, .slider, .featured, .items_hero');
+            if (slider && !slider.dataset.dnsHeroEnhanced) {
+              slider.dataset.dnsHeroEnhanced = '1';
+              var firstItem = slider.querySelector('article.item, .slide, .item');
+              if (firstItem) {
+                var btnContainer = document.createElement('div');
+                btnContainer.className = '__dns_hero_actions';
+                btnContainer.style.cssText = 'display:flex;gap:10px;margin-top:10px;padding:4px 8px 12px;';
+                var watchLink = firstItem.querySelector('a');
+                var href = watchLink ? watchLink.getAttribute('href') : '#';
+                btnContainer.innerHTML = '<a href="' + href + '" style="background:#FFFFFF;color:#000000;font-weight:700;font-size:13px;padding:7px 16px;border-radius:6px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">▶ Assistir</a>' +
+                    '<a href="' + href + '" style="background:rgba(109,109,110,0.7);color:#FFFFFF;font-weight:600;font-size:13px;padding:7px 14px;border-radius:6px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">ℹ Mais informações</a>';
+                var targetParent = firstItem.querySelector('.data, .desc') || firstItem;
+                targetParent.appendChild(btnContainer);
+              }
+            }
+          } catch (e) {}
+        }
+
+        // Continuous DENFLIX Branding Replacement Script
+        function applyBranding(root) {
+          if (isEmbedPlayer) return;
+          try {
+            var brandPattern = /pobreflix|pobre\\s*play|dns\\s*filme|assistir\\s+filmes\\s+online\\s+e\\s+s[ée]ries\\s+gr[aá]tis|discord|entre\\s+no\\s+nosso\\s+@denilson_13sp/i;
+
+            function replaceBrandText(str) {
+              if (!str) return str;
+              return str
+                .replace(/pobreflix(\\s*tv)?(\\.(now|com|tv|biz))?/gi, 'DENFLIX')
+                .replace(/pobre\\s*play/gi, 'DENFLIX')
+                .replace(/dns\\s*filme/gi, 'DENFLIX')
+                .replace(/assistir\\s+filmes\\s+online\\s+e\\s+s[ée]ries\\s+gr[aá]tis(\\s+em)?\\s+hd/gi, TAGLINE_NEW)
+                .replace(/(https?:\\/\\/)?(www\\.)?(discord\\.gg|discord\\.com\\/invite)\\/[^\\s<]+/gi, '@denilson_13sp')
+                .replace(/entre\\s+no\\s+nosso\\s+discord/gi, 'Siga no Instagram @denilson_13sp')
+                .replace(/\\bdiscord\\b/gi, '@denilson_13sp');
+            }
+
+            if (document.title && brandPattern.test(document.title)) {
+              document.title = replaceBrandText(document.title);
+            }
+
+            var targetRoot = root || document.body;
+            if (!targetRoot) return;
+
+            // 1. Text node walker
+            var walker = document.createTreeWalker(targetRoot, NodeFilter.SHOW_TEXT, null, false);
+            var node;
+            while ((node = walker.nextNode())) {
+              var parent = node.parentNode;
+              if (!parent) continue;
+              var tag = parent.nodeName;
+              if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEXTAREA' || tag === 'INPUT') {
+                continue;
+              }
+              var val = node.nodeValue;
+              if (val && brandPattern.test(val)) {
+                var updated = replaceBrandText(val);
+                if (updated !== val) {
+                  node.nodeValue = updated;
+                }
+              }
+            }
+
+            // 2. Replace site logo images with DENFLIX badge/logo
+            var imgs = targetRoot.querySelectorAll('img');
+            for (var j = 0; j < imgs.length; j++) {
+              var img = imgs[j];
+              if (img.dataset && img.dataset.dnsBranded) continue;
+              var alt = (img.getAttribute('alt') || '');
+              var src = (img.getAttribute('src') || '');
+              var combined = alt + ' ' + src;
+              if (/pobreflix|pobre\\s*play|pobreplay|dns\\s*filme/i.test(combined) &&
+                  (/logo|brand|header|nav|site/i.test(combined) || img.closest('header, nav, .logo, .brand, .navbar'))) {
+                var badge = document.createElement('span');
+                badge.textContent = 'DENFLIX';
+                badge.style.color = '#E50914';
+                badge.style.fontWeight = '800';
+                badge.style.fontSize = '22px';
+                badge.style.letterSpacing = '1px';
+                badge.style.fontFamily = 'sans-serif';
+                badge.style.display = 'inline-block';
+                img.dataset.dnsBranded = '1';
+                if (img.parentNode) {
+                  img.parentNode.replaceChild(badge, img);
+                }
+              } else if (alt && brandPattern.test(alt)) {
+                img.setAttribute('alt', replaceBrandText(alt));
+              }
+            }
+
+            // 3. Remove unwanted clutter ("Informações", "Termos de uso", "Sobre", "Contato", "Sitemap")
+            var infoExactSet = {
+              'informações': true, 'informacoes': true, 'termos de uso': true,
+              'privacidade': true, 'contato': true, 'sobre': true, 'sitemap': true
+            };
+            var textCandidates = targetRoot.querySelectorAll('p, span, div, h1, h2, h3, h4, h5, h6, li, a, strong, b');
+            for (var t = 0; t < textCandidates.length; t++) {
+              var el = textCandidates[t];
+              if (!el || el === document.body || el === document.documentElement) continue;
+              var rawText = (el.textContent || '').replace(/\\s+/g, ' ').trim();
+              if (!rawText) continue;
+              var lowerText = rawText.toLowerCase();
+
+              if (rawText.length < 180 &&
+                  /assistir\\s+filmes\\s+online\\s+gr[aá]tis/i.test(rawText) &&
+                  /s[ée]ries\\s+completas|animes\\s+em\\s+hd/i.test(rawText) &&
+                  !el.querySelector('a[href*="instagram"], img')) {
+                el.style.setProperty('display', 'none', 'important');
+                continue;
+              }
+
+              if (infoExactSet[lowerText]) {
+                el.style.setProperty('display', 'none', 'important');
+                var parentBlock = el.parentElement;
+                if (parentBlock && parentBlock !== document.body &&
+                    (parentBlock.tagName === 'LI' || parentBlock.tagName === 'UL' || parentBlock.tagName === 'DIV')) {
+                  var pText = (parentBlock.textContent || '').toLowerCase();
+                  if (parentBlock.tagName === 'LI' ||
+                      (pText.includes('termos de uso') && pText.includes('sitemap') && !pText.includes('@denilson_13sp'))) {
+                    parentBlock.style.setProperty('display', 'none', 'important');
+                  }
+                }
+              }
+            }
+
+            // 4. Transform Discord links into Instagram links
+            var discordLinks = targetRoot.querySelectorAll('a[href*="discord" i]');
+            for (var d = 0; d < discordLinks.length; d++) {
+              var dLink = discordLinks[d];
+              dLink.setAttribute('href', INSTA_URL);
+              dLink.removeAttribute('target');
+              dLink.setAttribute('title', '@denilson_13sp');
+            }
+
+            enhanceHeroBanner();
+          } catch (e) {}
+        }
+
+        applyBranding(document.body);
+
+        if (typeof MutationObserver !== 'undefined' && !isEmbedPlayer) {
+          var observer = new MutationObserver(function(mutations) {
+            for (var k = 0; k < mutations.length; k++) {
+              var added = mutations[k].addedNodes;
+              for (var m = 0; m < added.length; m++) {
+                var n = added[m];
+                if (n.nodeType === 1) {
+                  applyBranding(n);
+                }
+              }
+            }
+          });
+          observer.observe(document.documentElement || document.body, { childList: true, subtree: true });
+        }
+
+        // Intercept catalog navigation links to report to parent SPA
         document.addEventListener('click', function(e) {
+          if (isEmbedPlayer) return;
           var target = e.target;
           while (target && target.tagName !== 'A') {
             target = target.parentElement;
@@ -378,7 +772,7 @@ export async function handleCinemaProxyRequest(
           } catch (err) {}
         }, true);
 
-        // Intercepta fetch e XMLHttpRequest para requisições de canais e players (ex: admin-ajax.php do DooPlay)
+        // Intercept fetch & XMLHttpRequest for relative endpoints and DooPlay player server switching
         try {
           var origFetch = window.fetch;
           window.fetch = function(input, init) {
@@ -408,7 +802,7 @@ export async function handleCinemaProxyRequest(
           };
         } catch (e) {}
 
-        // Garante que iframes de players tenham permissões de reprodução em tela cheia e PiP
+        // Setup player iframes (allow fullscreen, autoplay, picture-in-picture)
         function setupPlayerIframes() {
           var iframes = document.querySelectorAll('iframe');
           for (var i = 0; i < iframes.length; i++) {
@@ -434,7 +828,7 @@ export async function handleCinemaProxyRequest(
       ${adBlockCss}
       ${mobileOptCss}
     </style>
-    ${bridgeScript}
+    ${injectionScript}
   `;
 
   // Inject into <head> or at beginning of HTML
