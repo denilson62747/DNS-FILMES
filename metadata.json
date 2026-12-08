@@ -1,0 +1,6 @@
+{
+  "name": "DNS FILME",
+  "description": "Aplicativo móvel otimizado e sem anúncios para navegar e assistir no DNS FILME.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,503 @@
+import Combine
+import SwiftUI
+import WebKit
+
+private let mobileUserAgent =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+
+private let desktopUserAgent =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+
+private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    private weak var delegate: WKScriptMessageHandler?
+
+    init(delegate: WKScriptMessageHandler) {
+        self.delegate = delegate
+    }
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage
+    ) {
+        delegate?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+struct CinemaWebView: UIViewRepresentable {
+
+    @ObservedObject var viewModel: BrowserViewModel
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(viewModel: viewModel)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.allowsPictureInPictureMediaPlayback = viewModel.pictureInPictureEnabled
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.allowsAirPlayForMediaPlayback = true
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
+
+        let userContentController = WKUserContentController()
+        let bridgeHandler = WeakScriptMessageHandler(delegate: context.coordinator)
+        userContentController.add(bridgeHandler, name: "dnsMediaBridge")
+        config.userContentController = userContentController
+
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
+        webView.allowsBackForwardNavigationGestures = true
+        webView.scrollView.bounces = true
+        webView.scrollView.showsHorizontalScrollIndicator = false
+        webView.isOpaque = false
+        webView.backgroundColor = .black
+        webView.scrollView.backgroundColor = .black
+        webView.customUserAgent = viewModel.desktopModeEnabled ? desktopUserAgent : mobileUserAgent
+
+        context.coordinator.attach(to: webView)
+        context.coordinator.syncScriptsAndContentBlocker(
+            on: webView,
+            adBlockEnabled: viewModel.adBlockEnabled,
+            mobileOptEnabled: viewModel.mobileOptimizationEnabled,
+            pipEnabled: viewModel.pictureInPictureEnabled,
+            initialURLString: viewModel.currentURL,
+            loadInitialIfNeeded: true
+        )
+
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        let desiredUA = viewModel.desktopModeEnabled ? desktopUserAgent : mobileUserAgent
+        if webView.customUserAgent != desiredUA {
+            webView.customUserAgent = desiredUA
+        }
+        context.coordinator.syncScriptsAndContentBlocker(
+            on: webView,
+            adBlockEnabled: viewModel.adBlockEnabled,
+            mobileOptEnabled: viewModel.mobileOptimizationEnabled,
+            pipEnabled: viewModel.pictureInPictureEnabled,
+            initialURLString: viewModel.currentURL,
+            loadInitialIfNeeded: false
+        )
+    }
+
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "dnsMediaBridge")
+    }
+
+    // MARK: - Coordinator
+
+    @MainActor
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+
+        private let viewModel: BrowserViewModel
+        private weak var webView: WKWebView?
+        private weak var activeVideoFrame: WKFrameInfo?
+        private var cancellables = Set<AnyCancellable>()
+        private var observations = [NSKeyValueObservation]()
+        private var lastAdBlockState: Bool?
+        private var lastMobileOptState: Bool?
+        private var lastPiPState: Bool?
+        private var hasLoadedInitial = false
+        private let contentRuleIdentifier = "dns_filme_adblock_rules_v1"
+
+        init(viewModel: BrowserViewModel) {
+            self.viewModel = viewModel
+            super.init()
+
+            viewModel.commands
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] command in
+                    self?.handle(command)
+                }
+                .store(in: &cancellables)
+        }
+
+        func attach(to webView: WKWebView) {
+            self.webView = webView
+
+            observations = [
+                webView.observe(\.estimatedProgress, options: [.new]) { [weak self] view, _ in
+                    Task { @MainActor in
+                        self?.viewModel.onProgressChanged(view.estimatedProgress)
+                        if view.estimatedProgress >= 0.35 {
+                            self?.injectRuntimeScripts(on: view)
+                        }
+                    }
+                },
+                webView.observe(\.title, options: [.new]) { [weak self] view, _ in
+                    Task { @MainActor in
+                        self?.viewModel.onTitleReceived(view.title)
+                    }
+                },
+                webView.observe(\.canGoBack, options: [.new]) { [weak self] view, _ in
+                    Task { @MainActor in
+                        self?.viewModel.onNavigationStateChanged(
+                            canGoBack: view.canGoBack,
+                            canGoForward: view.canGoForward
+                        )
+                    }
+                },
+                webView.observe(\.canGoForward, options: [.new]) { [weak self] view, _ in
+                    Task { @MainActor in
+                        self?.viewModel.onNavigationStateChanged(
+                            canGoBack: view.canGoBack,
+                            canGoForward: view.canGoForward
+                        )
+                    }
+                },
+            ]
+        }
+
+        func syncScriptsAndContentBlocker(
+            on webView: WKWebView,
+            adBlockEnabled: Bool,
+            mobileOptEnabled: Bool,
+            pipEnabled: Bool,
+            initialURLString: String,
+            loadInitialIfNeeded: Bool
+        ) {
+            let needsUpdate = lastAdBlockState != adBlockEnabled ||
+                lastMobileOptState != mobileOptEnabled ||
+                lastPiPState != pipEnabled
+            guard needsUpdate || loadInitialIfNeeded else { return }
+
+            lastAdBlockState = adBlockEnabled
+            lastMobileOptState = mobileOptEnabled
+            lastPiPState = pipEnabled
+
+            let controller = webView.configuration.userContentController
+            controller.removeAllUserScripts()
+
+            if adBlockEnabled {
+                controller.addUserScript(
+                    WKUserScript(
+                        source: PageInjectionScripts.adRemovalScript,
+                        injectionTime: .atDocumentStart,
+                        forMainFrameOnly: false
+                    )
+                )
+                controller.addUserScript(
+                    WKUserScript(
+                        source: PageInjectionScripts.adRemovalScript,
+                        injectionTime: .atDocumentEnd,
+                        forMainFrameOnly: false
+                    )
+                )
+            }
+
+            if mobileOptEnabled {
+                controller.addUserScript(
+                    WKUserScript(
+                        source: PageInjectionScripts.mobileOptimizationScript,
+                        injectionTime: .atDocumentEnd,
+                        forMainFrameOnly: true
+                    )
+                )
+            }
+
+            controller.addUserScript(
+                WKUserScript(
+                    source: PageInjectionScripts.brandingScript,
+                    injectionTime: .atDocumentEnd,
+                    forMainFrameOnly: false
+                )
+            )
+
+            controller.addUserScript(
+                WKUserScript(
+                    source: PageInjectionScripts.pipSupportScript(enabled: pipEnabled),
+                    injectionTime: .atDocumentEnd,
+                    forMainFrameOnly: false
+                )
+            )
+
+            controller.removeAllContentRuleLists()
+
+            let targetURL = URL(string: initialURLString) ?? URL(string: AdBlockEngine.homeURLString)
+
+            if adBlockEnabled, let rulesJSON = AdBlockEngine.buildContentBlockerRulesJSON() {
+                WKContentRuleListStore.default().compileContentRuleList(
+                    forIdentifier: contentRuleIdentifier,
+                    encodedContentRuleList: rulesJSON
+                ) { [weak self, weak webView] ruleList, _ in
+                    Task { @MainActor in
+                        if let ruleList, let controller = webView?.configuration.userContentController {
+                            controller.add(ruleList)
+                        }
+                        if loadInitialIfNeeded, let self, let webView, !self.hasLoadedInitial {
+                            self.hasLoadedInitial = true
+                            if let targetURL {
+                                webView.load(URLRequest(url: targetURL))
+                            }
+                        }
+                    }
+                }
+            } else if loadInitialIfNeeded, !hasLoadedInitial {
+                hasLoadedInitial = true
+                if let targetURL {
+                    webView.load(URLRequest(url: targetURL))
+                }
+            }
+        }
+
+        private func handle(_ command: WebViewCommand) {
+            guard let webView else { return }
+            switch command {
+            case .loadURL(let urlString):
+                if let url = URL(string: urlString) {
+                    webView.load(URLRequest(url: url))
+                }
+            case .reload:
+                webView.reload()
+            case .stopLoading:
+                webView.stopLoading()
+            case .goBack:
+                if webView.canGoBack {
+                    webView.goBack()
+                }
+            case .goForward:
+                if webView.canGoForward {
+                    webView.goForward()
+                }
+            case .clearCache:
+                let types = WKWebsiteDataStore.allWebsiteDataTypes()
+                WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) { [weak self, weak webView] in
+                    Task { @MainActor in
+                        self?.viewModel.showStatusNotice("Cache e dados temporários limpos")
+                        webView?.reload()
+                    }
+                }
+            case .requestPictureInPicture:
+                triggerPictureInPicture(on: webView)
+            case .restoreFromPictureInPicture:
+                restoreFromPictureInPicture(on: webView)
+            }
+        }
+
+        private func triggerPictureInPicture(on webView: WKWebView) {
+            if let frame = activeVideoFrame {
+                webView.evaluateJavaScript(
+                    PageInjectionScripts.triggerPictureInPictureScript,
+                    in: frame,
+                    in: .page
+                ) { [weak self] result in
+                    Task { @MainActor in
+                        switch result {
+                        case .success(let value):
+                            self?.handleTriggerPiPResult(value)
+                        case .failure:
+                            self?.triggerPiPInMainFrame(on: webView)
+                        }
+                    }
+                }
+            } else {
+                triggerPiPInMainFrame(on: webView)
+            }
+        }
+
+        private func triggerPiPInMainFrame(on webView: WKWebView) {
+            webView.evaluateJavaScript(PageInjectionScripts.triggerPictureInPictureScript) { [weak self] value, error in
+                Task { @MainActor in
+                    if error != nil {
+                        self?.viewModel.onPiPLimitationDetected("Não foi possível acessar o player desta página para Picture in Picture.")
+                        return
+                    }
+                    self?.handleTriggerPiPResult(value)
+                }
+            }
+        }
+
+        private func handleTriggerPiPResult(_ rawValue: Any?) {
+            guard let jsonString = rawValue as? String,
+                  let data = jsonString.data(using: .utf8),
+                  let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return
+            }
+            let handled = dict["handled"] as? Bool ?? false
+            let reason = dict["reason"] as? String
+            if !handled, let reason, !reason.isEmpty {
+                // Note: If active video lives in a cross-origin iframe without activeVideoFrame yet,
+                // postMessage in triggerPictureInPictureScript may still reach it; surface limitation if none found.
+                if !viewModel.hasActiveVideo {
+                    viewModel.onPiPLimitationDetected(reason)
+                }
+            }
+        }
+
+        private func restoreFromPictureInPicture(on webView: WKWebView) {
+            if let frame = activeVideoFrame {
+                webView.evaluateJavaScript(
+                    PageInjectionScripts.restoreFromPictureInPictureScript,
+                    in: frame,
+                    in: .page,
+                    completionHandler: nil
+                )
+            } else {
+                webView.evaluateJavaScript(PageInjectionScripts.restoreFromPictureInPictureScript, completionHandler: nil)
+            }
+        }
+
+        private func injectRuntimeScripts(on webView: WKWebView) {
+            if viewModel.adBlockEnabled {
+                webView.evaluateJavaScript(PageInjectionScripts.adRemovalScript, completionHandler: nil)
+            }
+            if viewModel.mobileOptimizationEnabled {
+                webView.evaluateJavaScript(PageInjectionScripts.mobileOptimizationScript, completionHandler: nil)
+            }
+            webView.evaluateJavaScript(PageInjectionScripts.brandingScript, completionHandler: nil)
+            webView.evaluateJavaScript(
+                PageInjectionScripts.pipSupportScript(enabled: viewModel.pictureInPictureEnabled),
+                completionHandler: nil
+            )
+        }
+
+        // MARK: - WKScriptMessageHandler (HTML5 Media / PiP Bridge)
+
+        func userContentController(
+            _ userContentController: WKUserContentController,
+            didReceive message: WKScriptMessage
+        ) {
+            guard message.name == "dnsMediaBridge",
+                  let body = message.body as? [String: Any],
+                  let type = body["type"] as? String else {
+                return
+            }
+
+            switch type {
+            case "mediaState":
+                activeVideoFrame = message.frameInfo
+                let hasVideo = body["hasVideo"] as? Bool ?? false
+                let isPlaying = body["isPlaying"] as? Bool ?? false
+                let pipSupported = body["pipSupported"] as? Bool ?? false
+                let reason = body["limitationReason"] as? String
+                let mode = body["mode"] as? String ?? "inline"
+                viewModel.onMediaStateChanged(
+                    hasVideo: hasVideo,
+                    isPlaying: isPlaying,
+                    pipSupported: pipSupported,
+                    limitationReason: reason,
+                    isPiP: mode == "picture-in-picture"
+                )
+            case "pipState":
+                activeVideoFrame = message.frameInfo
+                let isPiP = body["isPiP"] as? Bool ?? false
+                let isPlaying = body["isPlaying"] as? Bool ?? false
+                viewModel.onPiPStateChanged(isPiP: isPiP, isPlaying: isPlaying)
+            case "pipError":
+                if let reason = body["reason"] as? String, !reason.isEmpty {
+                    viewModel.onPiPLimitationDetected(reason)
+                }
+            default:
+                break
+            }
+        }
+
+        // MARK: - WKNavigationDelegate
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        ) {
+            guard let targetURL = navigationAction.request.url else {
+                decisionHandler(.cancel)
+                return
+            }
+
+            if targetURL.absoluteString.lowercased().contains("instagram.com/denilson_13sp") {
+                if let nativeURL = URL(string: AdBlockEngine.instagramNativeURLString),
+                   UIApplication.shared.canOpenURL(nativeURL) {
+                    UIApplication.shared.open(nativeURL)
+                    decisionHandler(.cancel)
+                    return
+                }
+            }
+
+            let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+            if !isMainFrame && viewModel.adBlockEnabled && AdBlockEngine.shouldBlockRequest(targetURL.absoluteString) {
+                viewModel.onAdBlocked(showNotice: false, noticeText: nil)
+                decisionHandler(.cancel)
+                return
+            }
+
+            let hasUserGesture = navigationAction.navigationType == .linkActivated ||
+                navigationAction.navigationType == .formSubmitted
+
+            let decision = AdBlockEngine.evaluateNavigation(
+                targetURL: targetURL,
+                currentPageURL: webView.url,
+                hasUserGesture: hasUserGesture,
+                adBlockEnabled: viewModel.adBlockEnabled,
+                strictRedirectBlock: viewModel.strictRedirectBlock
+            )
+
+            switch decision {
+            case .allow:
+                decisionHandler(.allow)
+            case .block:
+                viewModel.onAdBlocked(showNotice: true, noticeText: "Pop-up ou anúncio bloqueado")
+                decisionHandler(.cancel)
+            }
+        }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            activeVideoFrame = nil
+            if let urlString = webView.url?.absoluteString {
+                viewModel.onPageStarted(url: urlString)
+            }
+            injectRuntimeScripts(on: webView)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            injectRuntimeScripts(on: webView)
+            viewModel.onPageFinished(
+                url: webView.url?.absoluteString ?? AdBlockEngine.homeURLString,
+                canGoBack: webView.canGoBack,
+                canGoForward: webView.canGoForward
+            )
+            viewModel.onTitleReceived(webView.title)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            let nsError = error as NSError
+            if nsError.code == NSURLErrorCancelled { return }
+            viewModel.onMainFrameError(error.localizedDescription)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            let nsError = error as NSError
+            if nsError.code == NSURLErrorCancelled { return }
+            viewModel.onMainFrameError(error.localizedDescription)
+        }
+
+        // MARK: - WKUIDelegate (Popup & New-Window Blocker)
+
+        func webView(
+            _ webView: WKWebView,
+            createWebViewWith configuration: WKWebViewConfiguration,
+            for navigationAction: WKNavigationAction,
+            windowFeatures: WKWindowFeatures
+        ) -> WKWebView? {
+            if let targetURL = navigationAction.request.url {
+                if targetURL.absoluteString.lowercased().contains("instagram.com/denilson_13sp") {
+                    viewModel.openInstagramProfile()
+                    return nil
+                }
+
+                if viewModel.adBlockEnabled {
+                    viewModel.onAdBlocked(showNotice: true, noticeText: "Pop-up ou anúncio bloqueado")
+                    return nil
+                }
+
+                if navigationAction.targetFrame == nil {
+                    webView.load(navigationAction.request)
+                }
+            }
+            return nil
+        }
+    }
+}

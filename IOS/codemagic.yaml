@@ -1,0 +1,61 @@
+workflows:
+  ios-signed-ipa:
+    name: DNS FILME iOS (IPA Assinado - App Store / Ad-Hoc)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    working_directory: IOS
+    integrations:
+      app_store_connect: codemagic
+    environment:
+      xcode: latest
+      vars:
+        BUNDLE_ID: "com.aistudio.dnsfilme"
+        XCODE_PROJECT: "DNSFilme.xcodeproj"
+        XCODE_SCHEME: "DNSFilme"
+    scripts:
+      - name: Configurar perfis de assinatura no Xcode
+        script: |
+          xcode-project use-profiles
+      - name: Compilar e exportar IPA assinado
+        script: |
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
+    artifacts:
+      - IOS/build/ios/ipa/*.ipa
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+
+  ios-unsigned-ipa:
+    name: DNS FILME iOS (IPA Sem Assinatura para Sideload)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    working_directory: IOS
+    environment:
+      xcode: latest
+      vars:
+        XCODE_PROJECT: "DNSFilme.xcodeproj"
+        XCODE_SCHEME: "DNSFilme"
+    scripts:
+      - name: Compilar Archive sem assinatura
+        script: |
+          xcodebuild \
+            -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "build/DNSFilme.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+      - name: Empacotar IPA sem assinatura
+        script: |
+          mkdir -p build/ipa/Payload
+          cp -r build/DNSFilme.xcarchive/Products/Applications/DNSFilme.app build/ipa/Payload/
+          (cd build/ipa && zip -r ../DNSFilme-unsigned.ipa Payload)
+    artifacts:
+      - IOS/build/DNSFilme-unsigned.ipa
+      - build/DNSFilme-unsigned.ipa
+      - /tmp/xcodebuild_logs/*.log

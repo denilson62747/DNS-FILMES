@@ -1,0 +1,360 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B10000010000000000000001 /* DNSFilmeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000001 /* DNSFilmeApp.swift */; };
+		B10000010000000000000002 /* CinemaTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000002 /* CinemaTheme.swift */; };
+		B10000010000000000000003 /* AdBlockEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000003 /* AdBlockEngine.swift */; };
+		B10000010000000000000004 /* PageInjectionScripts.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000004 /* PageInjectionScripts.swift */; };
+		B10000010000000000000005 /* UserPreferencesRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000005 /* UserPreferencesRepository.swift */; };
+		B10000010000000000000006 /* BrowserViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000006 /* BrowserViewModel.swift */; };
+		B10000010000000000000007 /* CinemaWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000007 /* CinemaWebView.swift */; };
+		B10000010000000000000008 /* BrowserSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000008 /* BrowserSheets.swift */; };
+		B10000010000000000000009 /* BrowserScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000009 /* BrowserScreen.swift */; };
+		B10000010000000000000010 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000010 /* Assets.xcassets */; };
+		B10000010000000000000011 /* outfit.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000011 /* outfit.ttf */; };
+		B10000010000000000000012 /* plus_jakarta_sans.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000012 /* plus_jakarta_sans.ttf */; };
+		B10000010000000000000013 /* MediaAudioSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000014 /* MediaAudioSessionManager.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A20000010000000000000001 /* DNSFilme.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DNSFilme.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F10000010000000000000001 /* DNSFilmeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSFilmeApp.swift; sourceTree = "<group>"; };
+		F10000010000000000000002 /* CinemaTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CinemaTheme.swift; sourceTree = "<group>"; };
+		F10000010000000000000003 /* AdBlockEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdBlockEngine.swift; sourceTree = "<group>"; };
+		F10000010000000000000004 /* PageInjectionScripts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageInjectionScripts.swift; sourceTree = "<group>"; };
+		F10000010000000000000005 /* UserPreferencesRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPreferencesRepository.swift; sourceTree = "<group>"; };
+		F10000010000000000000006 /* BrowserViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserViewModel.swift; sourceTree = "<group>"; };
+		F10000010000000000000007 /* CinemaWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CinemaWebView.swift; sourceTree = "<group>"; };
+		F10000010000000000000008 /* BrowserSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserSheets.swift; sourceTree = "<group>"; };
+		F10000010000000000000009 /* BrowserScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserScreen.swift; sourceTree = "<group>"; };
+		F10000010000000000000010 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F10000010000000000000011 /* outfit.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = outfit.ttf; sourceTree = "<group>"; };
+		F10000010000000000000012 /* plus_jakarta_sans.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = plus_jakarta_sans.ttf; sourceTree = "<group>"; };
+		F10000010000000000000013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F10000010000000000000014 /* MediaAudioSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaAudioSessionManager.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F20000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		G10000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				G10000010000000000000002 /* DNSFilme */,
+				G10000010000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		G10000010000000000000002 /* DNSFilme */ = {
+			isa = PBXGroup;
+			children = (
+				G10000010000000000000004 /* Sources */,
+				G10000010000000000000010 /* Resources */,
+				F10000010000000000000010 /* Assets.xcassets */,
+				F10000010000000000000013 /* Info.plist */,
+			);
+			path = DNSFilme;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A20000010000000000000001 /* DNSFilme.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000004 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000001 /* DNSFilmeApp.swift */,
+				G10000010000000000000005 /* Theme */,
+				G10000010000000000000006 /* AdBlock */,
+				G10000010000000000000007 /* Data */,
+				G10000010000000000000008 /* ViewModel */,
+				G10000010000000000000009 /* UI */,
+				G10000010000000000000012 /* Media */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000005 /* Theme */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000002 /* CinemaTheme.swift */,
+			);
+			path = Theme;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000006 /* AdBlock */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000003 /* AdBlockEngine.swift */,
+				F10000010000000000000004 /* PageInjectionScripts.swift */,
+			);
+			path = AdBlock;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000007 /* Data */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000005 /* UserPreferencesRepository.swift */,
+			);
+			path = Data;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000008 /* ViewModel */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000006 /* BrowserViewModel.swift */,
+			);
+			path = ViewModel;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000009 /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000007 /* CinemaWebView.swift */,
+				F10000010000000000000008 /* BrowserSheets.swift */,
+				F10000010000000000000009 /* BrowserScreen.swift */,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000012 /* Media */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000014 /* MediaAudioSessionManager.swift */,
+			);
+			path = Media;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000010 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				G10000010000000000000011 /* Fonts */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000011 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000011 /* outfit.ttf */,
+				F10000010000000000000012 /* plus_jakarta_sans.ttf */,
+			);
+			path = Fonts;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000010000000000000001 /* DNSFilme */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000010000000000000002 /* Build configuration list for PBXNativeTarget "DNSFilme" */;
+			buildPhases = (
+				S10000010000000000000001 /* Sources */,
+				F20000010000000000000001 /* Frameworks */,
+				R10000010000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DNSFilme;
+			productName = DNSFilme;
+			productReference = A20000010000000000000001 /* DNSFilme.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		P10000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1540;
+				LastUpgradeCheck = 1540;
+				TargetAttributes = {
+					A10000010000000000000001 = {
+						CreatedOnToolsVersion = 15.4;
+					};
+				};
+			};
+			buildConfigurationList = C10000010000000000000001 /* Build configuration list for PBXProject "DNSFilme" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "pt-BR";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"pt-BR",
+				en,
+				Base,
+			);
+			mainGroup = G10000010000000000000001;
+			productRefGroup = G10000010000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000010000000000000001 /* DNSFilme */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		R10000010000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000010000000000000010 /* Assets.xcassets in Resources */,
+				B10000010000000000000011 /* outfit.ttf in Resources */,
+				B10000010000000000000012 /* plus_jakarta_sans.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		S10000010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000010000000000000001 /* DNSFilmeApp.swift in Sources */,
+				B10000010000000000000002 /* CinemaTheme.swift in Sources */,
+				B10000010000000000000003 /* AdBlockEngine.swift in Sources */,
+				B10000010000000000000004 /* PageInjectionScripts.swift in Sources */,
+				B10000010000000000000005 /* UserPreferencesRepository.swift in Sources */,
+				B10000010000000000000006 /* BrowserViewModel.swift in Sources */,
+				B10000010000000000000007 /* CinemaWebView.swift in Sources */,
+				B10000010000000000000008 /* BrowserSheets.swift in Sources */,
+				B10000010000000000000009 /* BrowserScreen.swift in Sources */,
+				B10000010000000000000013 /* MediaAudioSessionManager.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		D10000010000000000000001 /* Debug */ = {
+			isa = PBXBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		D10000010000000000000002 /* Release */ = {
+			isa = PBXBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		T10000010000000000000001 /* Debug */ = {
+			isa = PBXBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = DNSFilme/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aistudio.dnsfilme;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		T10000010000000000000002 /* Release */ = {
+			isa = PBXBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = DNSFilme/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aistudio.dnsfilme;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C10000010000000000000001 /* Build configuration list for PBXProject "DNSFilme" */ = {
+			isa = PBXConfigurationList;
+			buildConfigurations = (
+				D10000010000000000000001 /* Debug */,
+				D10000010000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000010000000000000002 /* Build configuration list for PBXNativeTarget "DNSFilme" */ = {
+			isa = PBXConfigurationList;
+			buildConfigurations = (
+				T10000010000000000000001 /* Debug */,
+				T10000010000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = P10000010000000000000001 /* Project object */;
+}
