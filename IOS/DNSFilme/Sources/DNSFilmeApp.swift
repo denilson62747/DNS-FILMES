@@ -11,6 +11,7 @@ struct DNSFilmeApp: App {
                 .preferredColorScheme(.dark)
                 .onAppear {
                     MediaAudioSessionManager.shared.configureForPlayback()
+                    viewModel.showInstagramPrompt = true
                 }
         }
         .onChange(of: scenePhase) { newPhase in

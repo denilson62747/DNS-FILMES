@@ -334,7 +334,7 @@
 		};
 /* End XCBuildConfiguration section */
 
-/* Begin XCConfigurationList section */
+/* Begin PBXConfigurationList section */
 		C10000010000000000000001 /* Build configuration list for PBXProject "DNSFilme" */ = {
 			isa = PBXConfigurationList;
 			buildConfigurations = (
@@ -353,7 +353,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-/* End XCConfigurationList section */
+/* End PBXConfigurationList section */
 
 	};
 	rootObject = P10000010000000000000001 /* Project object */;

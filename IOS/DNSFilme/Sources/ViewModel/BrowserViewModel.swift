@@ -57,7 +57,7 @@ final class BrowserViewModel: ObservableObject {
     @Published var bookmarks: [BookmarkItem] = []
     @Published var activeSheet: ActiveSheet? = nil
     @Published var statusNotice: String? = nil
-    @Published var showInstagramPrompt: Bool = true
+    @Published var showInstagramPrompt: Bool = false
 
     let commands = PassthroughSubject<WebViewCommand, Never>()
 
