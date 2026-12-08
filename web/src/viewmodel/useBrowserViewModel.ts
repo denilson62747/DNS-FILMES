@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  buildProxyBrowseURL,
   cleanBookmarkTitle,
   DENFLIX_CONSTANTS,
   inferredContentKind,
   isDetailPageURL,
-  isKnownSameOriginBlockedURL,
   normalizedBookmarkKey,
   sanitizePageTitle,
+  shouldRouteViaCinemaProxy,
 } from '../config/cinemaConstants';
 import { type BookmarkItem, userPreferencesRepository } from '../data/userPreferencesRepository';
 import {
@@ -51,6 +52,7 @@ export function useBrowserViewModel() {
     initialOnline ? null : 'Você parece estar offline no momento.'
   );
   const [forceIframeMode, setForceIframeMode] = useState<boolean>(false);
+  const [proxyFallbackActive, setProxyFallbackActive] = useState<boolean>(false);
 
   const [sessionBlockedCount, setSessionBlockedCount] = useState<number>(0);
   const [totalBlockedCount, setTotalBlockedCount] = useState<number>(initialPrefs.totalBlockedCount);
@@ -191,18 +193,35 @@ export function useBrowserViewModel() {
     [profiles, activeUserId]
   );
 
-  const isKnownFrameBlocked = useMemo(
-    () => !forceIframeMode && isKnownSameOriginBlockedURL(currentURL),
-    [currentURL, forceIframeMode]
-  );
+  const isProxiedSite = useMemo(() => shouldRouteViaCinemaProxy(currentURL), [currentURL]);
 
-  // Para domínios conhecidos com X-Frame-Options: SAMEORIGIN, não mantém barra de loading girando em loop
-  useEffect(() => {
-    if (isKnownFrameBlocked) {
-      setIsLoading(false);
-      setProgress(1);
+  const iframeTargetURL = useMemo(() => {
+    if (stopped) return 'about:blank';
+    if (isProxiedSite && !forceIframeMode && !proxyFallbackActive) {
+      return buildProxyBrowseURL(currentURL, {
+        adBlockEnabled,
+        strictRedirectBlock,
+        mobileOptimizationEnabled,
+        pictureInPictureEnabled,
+      });
     }
-  }, [isKnownFrameBlocked]);
+    return currentURL;
+  }, [
+    adBlockEnabled,
+    currentURL,
+    forceIframeMode,
+    isProxiedSite,
+    mobileOptimizationEnabled,
+    pictureInPictureEnabled,
+    proxyFallbackActive,
+    stopped,
+    strictRedirectBlock,
+  ]);
+
+  const isKnownFrameBlocked = useMemo(
+    () => proxyFallbackActive && !forceIframeMode,
+    [forceIframeMode, proxyFallbackActive]
+  );
 
   const loadURL = useCallback(
     (rawUrl: string, optionalTitle?: string) => {
@@ -225,15 +244,15 @@ export function useBrowserViewModel() {
           : DENFLIX_CONSTANTS.defaultTitle;
 
       const online = typeof navigator !== 'undefined' ? navigator.onLine : true;
-      const knownBlocked = isKnownSameOriginBlockedURL(target);
 
       setPageTitle(derivedTitle);
       setDetailOverlayOpen(false);
       setForceIframeMode(false);
+      setProxyFallbackActive(false);
       setStopped(false);
       setHasError(!online);
       setErrorDescription(online ? null : 'Sem conexão com a internet.');
-      setIsLoading(online && !knownBlocked);
+      setIsLoading(online);
       setActiveSheet(null);
 
       setHistoryState((prev) => {
@@ -254,13 +273,22 @@ export function useBrowserViewModel() {
     [historyState.index, historyState.stack, showStatusNotice, syncTrackerToState]
   );
 
-  const onIframeLoaded = useCallback(() => {
-    setProgress(1);
-    setIsLoading(false);
-    setStopped(false);
-    trackerRef.current.onPageOpened(currentURL, pageTitle, true);
-    syncTrackerToState();
-  }, [currentURL, pageTitle, syncTrackerToState]);
+  const onIframeLoaded = useCallback(
+    (hasValidProxyDoc = true) => {
+      if (isProxiedSite && !forceIframeMode && !hasValidProxyDoc) {
+        setProxyFallbackActive(true);
+        setIsLoading(false);
+        setProgress(1);
+        return;
+      }
+      setProgress(1);
+      setIsLoading(false);
+      setStopped(false);
+      trackerRef.current.onPageOpened(currentURL, pageTitle, true);
+      syncTrackerToState();
+    },
+    [currentURL, forceIframeMode, isProxiedSite, pageTitle, syncTrackerToState]
+  );
 
   const onIframeError = useCallback((reason?: string) => {
     setIsLoading(false);
@@ -281,10 +309,11 @@ export function useBrowserViewModel() {
     const targetUrl = historyStack[targetIdx];
     setDetailOverlayOpen(false);
     setForceIframeMode(false);
+    setProxyFallbackActive(false);
     setHistoryState((prev) => ({ ...prev, index: targetIdx }));
     setStopped(false);
     setHasError(false);
-    setIsLoading(!isKnownSameOriginBlockedURL(targetUrl));
+    setIsLoading(true);
     const derived = isDetailPageURL(targetUrl) ? cleanBookmarkTitle('', targetUrl) : DENFLIX_CONSTANTS.defaultTitle;
     setPageTitle(derived);
     trackerRef.current.onPageOpened(targetUrl, derived, true);
@@ -297,10 +326,11 @@ export function useBrowserViewModel() {
     const targetUrl = historyStack[targetIdx];
     setDetailOverlayOpen(false);
     setForceIframeMode(false);
+    setProxyFallbackActive(false);
     setHistoryState((prev) => ({ ...prev, index: targetIdx }));
     setStopped(false);
     setHasError(false);
-    setIsLoading(!isKnownSameOriginBlockedURL(targetUrl));
+    setIsLoading(true);
     const derived = isDetailPageURL(targetUrl) ? cleanBookmarkTitle('', targetUrl) : DENFLIX_CONSTANTS.defaultTitle;
     setPageTitle(derived);
     trackerRef.current.onPageOpened(targetUrl, derived, true);
@@ -315,27 +345,30 @@ export function useBrowserViewModel() {
     } else {
       const online = typeof navigator !== 'undefined' ? navigator.onLine : true;
       setStopped(false);
+      setProxyFallbackActive(false);
       setHasError(!online);
-      setIsLoading(online && !isKnownFrameBlocked);
+      setIsLoading(online);
       setReloadNonce((n) => n + 1);
     }
-  }, [isKnownFrameBlocked, isLoading]);
+  }, [isLoading]);
 
   const retryLoad = useCallback(() => {
     const online = typeof navigator !== 'undefined' ? navigator.onLine : true;
     setHasError(!online);
     setErrorDescription(online ? null : 'Sem conexão com a internet.');
+    setProxyFallbackActive(false);
     setStopped(false);
-    setIsLoading(online && !isKnownFrameBlocked);
+    setIsLoading(online);
     setReloadNonce((n) => n + 1);
-  }, [isKnownFrameBlocked]);
+  }, []);
 
   const clearCache = useCallback(() => {
     setSessionBlockedCount(0);
+    setProxyFallbackActive(false);
     setReloadNonce((n) => n + 1);
-    setIsLoading(!isKnownFrameBlocked);
+    setIsLoading(true);
     showStatusNotice('Cache da sessão atualizado');
-  }, [isKnownFrameBlocked, showStatusNotice]);
+  }, [showStatusNotice]);
 
   const toggleBookmark = useCallback(() => {
     const res = userPreferencesRepository.toggleBookmark(pageTitle, currentURL);
@@ -469,7 +502,7 @@ export function useBrowserViewModel() {
     window.open(target, '_blank', 'noopener,noreferrer');
   }, [currentURL]);
 
-  // Incrementar contador local de bloqueio se usuário acionar verificação manual
+  // Incrementar contador local de bloqueio quando script/sandbox neutraliza popup/anúncio
   const registerBlockedPopup = useCallback(() => {
     setSessionBlockedCount((c) => c + 1);
     setTotalBlockedCount((t) => {
@@ -483,8 +516,35 @@ export function useBrowserViewModel() {
     });
   }, []);
 
+  // Bridge de eventos postMessage vindos do iframe proxied (navegação, título, ads bloqueados, links externos)
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      if (typeof window !== 'undefined' && ev.origin !== window.location.origin) return;
+      const data = ev.data as
+        | { type?: string; url?: string; title?: string }
+        | null
+        | undefined;
+      if (!data || typeof data.type !== 'string') return;
+
+      if (data.type === 'denflix:navigate' && typeof data.url === 'string' && data.url) {
+        loadURL(data.url, data.title);
+      } else if (data.type === 'denflix:pageInfo' && typeof data.title === 'string' && data.title.trim()) {
+        setPageTitle(sanitizePageTitle(data.title));
+      } else if (data.type === 'denflix:blockedPopup') {
+        registerBlockedPopup();
+      } else if (data.type === 'denflix:openExternal' && typeof data.url === 'string' && data.url) {
+        openExternalTab(data.url);
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [loadURL, openExternalTab, registerBlockedPopup]);
+
   return {
     currentURL,
+    iframeTargetURL,
+    isProxiedSite,
     pageTitle,
     setPageTitle,
     isLoading,

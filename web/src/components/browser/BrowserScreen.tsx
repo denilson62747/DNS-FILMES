@@ -329,15 +329,30 @@ export const BrowserScreen: React.FC<BrowserScreenProps> = ({ viewModel, auth })
           ) : (
             <>
               <iframe
-                key={`${viewModel.currentURL}-${viewModel.reloadNonce}-${viewModel.adBlockEnabled}-${viewModel.strictRedirectBlock}`}
-                src={viewModel.stopped ? 'about:blank' : viewModel.currentURL}
+                key={`${viewModel.iframeTargetURL}-${viewModel.reloadNonce}`}
+                src={viewModel.iframeTargetURL}
                 title={viewModel.pageTitle || 'DENFLIX Navegador'}
                 className={`browser-iframe ${viewModel.desktopModeEnabled ? 'browser-iframe-desktop' : ''}`}
                 sandbox={iframeSandbox}
                 allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
                 allowFullScreen
                 referrerPolicy="no-referrer-when-downgrade"
-                onLoad={viewModel.onIframeLoaded}
+                onLoad={(e) => {
+                  if (viewModel.isProxiedSite && !viewModel.forceIframeMode) {
+                    try {
+                      const doc = e.currentTarget.contentDocument;
+                      const isProxyDoc = Boolean(
+                        doc?.querySelector('meta[name="denflix-proxy-origin"], meta[name="denflix-proxy-error"]')
+                      );
+                      viewModel.onIframeLoaded(isProxyDoc);
+                      return;
+                    } catch {
+                      viewModel.onIframeLoaded(false);
+                      return;
+                    }
+                  }
+                  viewModel.onIframeLoaded(true);
+                }}
                 onError={() => viewModel.onIframeError()}
               />
 
@@ -868,7 +883,6 @@ export const BrowserScreen: React.FC<BrowserScreenProps> = ({ viewModel, auth })
                 onDismiss={viewModel.closeSheet}
                 onSelectBookmark={(item) => {
                   viewModel.loadURL(item.url, item.title);
-                  viewModel.setDetailOverlayOpen(true);
                 }}
                 onRemoveBookmark={(item) => viewModel.removeBookmark(item.url)}
               />

@@ -39,6 +39,44 @@ export function isKnownSameOriginBlockedURL(urlString: string): boolean {
   }
 }
 
+const PROXIED_EMBED_DOMAINS = [
+  'plenoflu.com',
+  'embedder.net',
+  'playerflixapi.com',
+  'warezcdn.link',
+  'warezcdn.com',
+];
+
+export function shouldRouteViaCinemaProxy(urlString: string): boolean {
+  try {
+    const parsed = new URL(urlString);
+    if (isSiteDomain(parsed.hostname)) return true;
+    const norm = normalizeHost(parsed.hostname);
+    return PROXIED_EMBED_DOMAINS.some((d) => norm === d || norm.endsWith(`.${d}`));
+  } catch {
+    return false;
+  }
+}
+
+export function buildProxyBrowseURL(
+  targetUrl: string,
+  options: {
+    adBlockEnabled: boolean;
+    strictRedirectBlock: boolean;
+    mobileOptimizationEnabled: boolean;
+    pictureInPictureEnabled: boolean;
+  }
+): string {
+  const params = new URLSearchParams({
+    url: targetUrl,
+    adblock: options.adBlockEnabled ? '1' : '0',
+    redirect: options.strictRedirectBlock ? '1' : '0',
+    mobile: options.mobileOptimizationEnabled ? '1' : '0',
+    pip: options.pictureInPictureEnabled ? '1' : '0',
+  });
+  return `/api/browse?${params.toString()}`;
+}
+
 export function normalizedBookmarkKey(urlString: string): string {
   const trimmed = urlString.trim();
   try {
