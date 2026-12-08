@@ -204,32 +204,24 @@ enum PageInjectionScripts {
                     header, nav, .header, .navbar, footer, .footer {
                         background-color: #0a0a0a !important;
                     }
-                    .playex, .playbox, #playcontainer, .source-box, .pframe, [class*="player-box"], [id*="player"], .embed-responsive, .player, .video-player {
-                        position: relative !important;
-                        width: 100% !important;
-                        min-height: 230px !important;
-                        aspect-ratio: 16 / 9 !important;
+                    /* Responsive video player containers matching Android layout */
+                    .player, .video-player, .embed-responsive, [class*="player-box"], [id*="player"] {
+                        max-width: 100% !important;
                         background-color: #000000 !important;
-                        overflow: hidden !important;
-                        display: block !important;
-                        visibility: visible !important;
-                        opacity: 1 !important;
+                    }
+                    .playex, .playbox, #playcontainer, .source-box, .pframe {
+                        max-width: 100% !important;
+                        background-color: #000000 !important;
                     }
                     .playex iframe, .playbox iframe, #playcontainer iframe, .source-box iframe, .pframe iframe,
                     iframe[src*="embed"], iframe[src*="player"], iframe[src*="video"], iframe[src*="warez"],
                     iframe[src*="supervideo"], iframe[src*="stream"], iframe[src*="filemoon"] {
-                        position: absolute !important;
-                        top: 0 !important;
-                        left: 0 !important;
+                        max-width: 100% !important;
                         width: 100% !important;
-                        height: 100% !important;
-                        min-height: 230px !important;
+                        aspect-ratio: 16 / 9;
+                        min-height: 230px;
                         border: none !important;
-                        display: block !important;
-                        visibility: visible !important;
-                        opacity: 1 !important;
                         pointer-events: auto !important;
-                        z-index: 2 !important;
                     }
                     button, a.btn, .btn, .episode, [class*="ep-"], [class*="server"], .dooplay_player_option {
                         min-height: 40px;
@@ -259,17 +251,18 @@ enum PageInjectionScripts {
                     for (var i = 0; i < iframes.length; i++) {
                         var f = iframes[i];
                         var src = (f.getAttribute('src') || '').toLowerCase();
+                        var isInsideContainer = f.closest && (f.closest('.playex') || f.closest('#playcontainer') || f.closest('.source-box') || f.closest('.pframe') || f.closest('.playbox'));
                         var isPlayer = src.includes('embed') || src.includes('player') || src.includes('video') ||
                             src.includes('warez') || src.includes('supervideo') || src.includes('stream') ||
-                            src.includes('filemoon') || (f.closest && (f.closest('.playex') || f.closest('#playcontainer') || f.closest('.source-box') || f.closest('.pframe')));
+                            src.includes('filemoon') || isInsideContainer;
                         if (isPlayer) {
                             f.style.setProperty('width', '100%', 'important');
-                            f.style.setProperty('height', '100%', 'important');
+                            if (!f.style.aspectRatio) {
+                                f.style.aspectRatio = '16 / 9';
+                            }
                             f.style.setProperty('min-height', '230px', 'important');
-                            f.style.setProperty('display', 'block', 'important');
-                            f.style.setProperty('visibility', 'visible', 'important');
-                            f.style.setProperty('opacity', '1', 'important');
                             f.style.setProperty('pointer-events', 'auto', 'important');
+                            f.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
                             f.setAttribute('allowfullscreen', 'true');
                             f.setAttribute('webkitallowfullscreen', 'true');
                             f.setAttribute('mozallowfullscreen', 'true');
@@ -285,6 +278,7 @@ enum PageInjectionScripts {
 
     static let brandingScript: String = #"""
         (function() {
+            if (window.self !== window.top) return;
             var INSTA_URL = 'https://www.instagram.com/denilson_13sp/';
 
             function createInstagramIcon() {

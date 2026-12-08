@@ -369,12 +369,12 @@ enum AdBlockEngine {
             "^https?://.*/banners?/",
             "^https?://.*/prebid/",
         ]
-        let siteWhitelist = Array(primarySiteDomains.union(trustedMediaHosts))
+        let mediaWhitelist = Array(trustedMediaHosts)
         for pathFilter in explicitAdPathFilters {
             rules.append([
                 "trigger": [
                     "url-filter": pathFilter,
-                    "unless-domain": siteWhitelist,
+                    "unless-domain": mediaWhitelist,
                 ],
                 "action": [
                     "type": "block"
@@ -441,7 +441,7 @@ enum AdBlockEngine {
         rules.append([
             "trigger": [
                 "url-filter": ".*",
-                "unless-domain": siteWhitelist
+                "unless-domain": mediaWhitelist
             ],
             "action": [
                 "type": "css-display-none",

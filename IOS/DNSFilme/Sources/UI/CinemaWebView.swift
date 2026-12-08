@@ -210,7 +210,7 @@ struct CinemaWebView: UIViewRepresentable {
                 WKUserScript(
                     source: PageInjectionScripts.brandingScript,
                     injectionTime: .atDocumentEnd,
-                    forMainFrameOnly: false
+                    forMainFrameOnly: true
                 )
             )
 
@@ -477,19 +477,34 @@ struct CinemaWebView: UIViewRepresentable {
                 }
             }
 
+            let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+
+            // Subframe / iframe requests (video players, embeds, media streams):
+            // In Android WebView, subframes are handled via shouldInterceptRequest and never rejected
+            // due to lack of user gesture (hasUserGesture). We replicate that exact behavior here:
+            // only cancel if the subframe is an explicit advertisement/tracker.
+            if !isMainFrame {
+                if viewModel.adBlockEnabled && AdBlockEngine.shouldBlockRequest(targetURL.absoluteString) {
+                    print("[DNS FILME AdBlock] Anúncio em subframe bloqueado: \(targetURL.absoluteString)")
+                    viewModel.onAdBlocked(showNotice: false, noticeText: nil)
+                    decisionHandler(.cancel)
+                    return
+                }
+                decisionHandler(.allow)
+                return
+            }
+
             let targetHost = targetURL.host.map { AdBlockEngine.normalizeHost($0) }
 
-            // Allow trusted video player hosts immediately
+            // Allow trusted video player hosts immediately on main frame
             if AdBlockEngine.isTrustedMediaHost(targetHost) {
                 decisionHandler(.allow)
                 return
             }
 
-            let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
-
             if viewModel.adBlockEnabled && AdBlockEngine.shouldBlockRequest(targetURL.absoluteString) {
                 print("[DNS FILME AdBlock] Requisição/URL de anúncio bloqueada: \(targetURL.absoluteString)")
-                viewModel.onAdBlocked(showNotice: isMainFrame, noticeText: isMainFrame ? "Anúncio ou redirecionamento bloqueado" : nil)
+                viewModel.onAdBlocked(showNotice: true, noticeText: "Anúncio ou redirecionamento bloqueado")
                 decisionHandler(.cancel)
                 return
             }
@@ -526,7 +541,7 @@ struct CinemaWebView: UIViewRepresentable {
                 decisionHandler(.allow)
             case .block(let reason):
                 print("[DNS FILME AdBlock] Navegação bloqueada (\(reason)): \(targetURL.absoluteString)")
-                viewModel.onAdBlocked(showNotice: isMainFrame, noticeText: isMainFrame ? reason : nil)
+                viewModel.onAdBlocked(showNotice: true, noticeText: reason)
                 decisionHandler(.cancel)
             }
         }
